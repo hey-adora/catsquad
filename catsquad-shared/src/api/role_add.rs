@@ -20,6 +20,18 @@ pub const ROLE_VALUE_PERMISSION_SEE_HIDDEN: &'static str = "permission_see_hidde
 pub const ROLE_VALUE_PERMISSION_SEE_POST_CONTROLS: &'static str = "permission_see_post_controls";
 pub const ROLE_VALUE_PERMISSION_SEE_ADMIN_CONTROLS: &'static str = "permission_see_admin_controls";
 
+pub const ROLES_ALL: [RoleValue; 9] = [
+    RoleValue::PermissionRoleAdd,
+    RoleValue::PermissionRoleRemove,
+    RoleValue::PermissionRoleUpdateValue,
+    RoleValue::PermissionSeeAdminControls,
+    RoleValue::PermissionSeeHidden,
+    RoleValue::PermissionSeePostControls,
+    RoleValue::PermissionUserRemoveByUsername,
+    RoleValue::PermissionUserSearch,
+    RoleValue::PermissionUserUserUpdateState,
+];
+
 pub fn link_relative_role_add(role_name: impl Display) -> String {
     format!("/api/role/{role_name}")
 }
@@ -31,17 +43,17 @@ pub struct RoleRes {
     pub values: Vec<String>,
 }
 
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RoleValue {
     PermissionRoleAdd,
     PermissionRoleRemove,
     PermissionRoleUpdateValue,
-    PermissionUserSearch,
-    PermissionUserUserUpdateState,
-    PermissionUserRemoveByUsername,
+    PermissionSeeAdminControls,
     PermissionSeeHidden,
     PermissionSeePostControls,
-    PermissionSeeAdminControls,
+    PermissionUserRemoveByUsername,
+    PermissionUserSearch,
+    PermissionUserUserUpdateState,
 }
 
 pub fn contains_perms<T1, T2>(expected_perms: &[T1], perms: &[T2]) -> bool

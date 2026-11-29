@@ -6,26 +6,26 @@ use leptos::prelude::*;
 use web_sys::{HtmlInputElement, HtmlSelectElement};
 
 #[component]
-pub fn UserTableControls(spawner: Spawner, user_state: UsersState<XMLSender>) -> impl IntoView {
+pub fn UserTableControls(spawner: Spawner, users_state: UsersState<XMLSender>) -> impl IntoView {
     let on_prev_page = move |_| {
         spawner.spawn(async move {
-            user_state.prev_page();
-            user_state.get_rows().await;
+            users_state.prev_page();
+            users_state.get_rows().await;
         })
     };
 
     let on_next_page = move |_| {
         spawner.spawn(async move {
-            user_state.next_page();
-            user_state.get_rows().await;
+            users_state.next_page();
+            users_state.get_rows().await;
         })
     };
 
-    let is_first_page = move || user_state.is_first_page();
-    let is_last_page = move || user_state.is_last_page();
+    let is_first_page = move || users_state.is_first_page();
+    let is_last_page = move || users_state.is_last_page();
 
     let view_pages_text =
-        move || format!("{}/{}", user_state.current_page(), user_state.max_page());
+        move || format!("{}/{}", users_state.current_page(), users_state.max_page());
 
     let input_search_ord = NodeRef::new();
     let input_search_limit = NodeRef::new();
@@ -36,11 +36,11 @@ pub fn UserTableControls(spawner: Spawner, user_state: UsersState<XMLSender>) ->
             .get_untracked()
             .map(|v: HtmlInputElement| v.value())
         {
-            user_state.param_search_query.set(input_query);
+            users_state.param_search_query.set(input_query);
         };
 
         spawner.spawn(async move {
-            user_state.get_rows().await;
+            users_state.get_rows().await;
         });
     };
 
@@ -51,7 +51,7 @@ pub fn UserTableControls(spawner: Spawner, user_state: UsersState<XMLSender>) ->
         else {
             return;
         };
-        user_state.param_search_order.set(input_order);
+        users_state.param_search_order.set(input_order);
     };
 
     let input_search_limit_fn = move |_e: web_sys::Event| {
@@ -61,7 +61,7 @@ pub fn UserTableControls(spawner: Spawner, user_state: UsersState<XMLSender>) ->
         else {
             return;
         };
-        user_state.param_search_limit.set(input_limit);
+        users_state.param_search_limit.set(input_limit);
     };
 
     let input_search_fn = move |e: web_sys::KeyboardEvent| {
@@ -77,7 +77,7 @@ pub fn UserTableControls(spawner: Spawner, user_state: UsersState<XMLSender>) ->
     };
 
     let remove_users_modal_text = move || {
-        let mut usernames = user_state.get_checked_usernames().join(",");
+        let mut usernames = users_state.get_checked_usernames().join(",");
         if usernames.is_empty() {
             usernames.push_str("<none>");
         }
@@ -85,7 +85,7 @@ pub fn UserTableControls(spawner: Spawner, user_state: UsersState<XMLSender>) ->
     };
 
     let suspend_users_modal_text = move || {
-        let mut usernames = user_state.get_checked_usernames().join(",");
+        let mut usernames = users_state.get_checked_usernames().join(",");
         if usernames.is_empty() {
             usernames.push_str("<none>");
         }
@@ -93,7 +93,7 @@ pub fn UserTableControls(spawner: Spawner, user_state: UsersState<XMLSender>) ->
     };
 
     let active_users_modal_text = move || {
-        let mut usernames = user_state.get_checked_usernames().join(",");
+        let mut usernames = users_state.get_checked_usernames().join(",");
         if usernames.is_empty() {
             usernames.push_str("<none>");
         }
@@ -102,19 +102,19 @@ pub fn UserTableControls(spawner: Spawner, user_state: UsersState<XMLSender>) ->
 
     let on_delete = move |_| {
         spawner.spawn(async move {
-            user_state.remove_users().await;
+            users_state.remove_users().await;
         });
     };
 
     let on_suspend = move |_| {
         spawner.spawn(async move {
-            user_state.suspend_users().await;
+            users_state.suspend_users().await;
         });
     };
 
     let on_active = move |_| {
         spawner.spawn(async move {
-            user_state.active_users().await;
+            users_state.active_users().await;
         });
     };
 

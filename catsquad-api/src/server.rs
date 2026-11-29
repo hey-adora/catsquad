@@ -290,7 +290,9 @@ pub async fn app(state: AppState) -> Router {
         .route(cs::LINK_API_POST_GET_BY_ID, get(api::post_get_by_id))
         .route(
             cs::LINK_API_ROLE,
-            post(api::role_add).delete(api::role_remove),
+            post(api::role_add)
+                .delete(api::role_remove)
+                .patch(api::role_update_value),
         )
         .route(cs::LINK_API_USER_UPDATE_STATE, post(api::user_update_state))
         .route(cs::LINK_API_COMMENT_SEARCH, get(api::comment_search))

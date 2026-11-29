@@ -59,6 +59,7 @@ impl Sender for AxumTestSender {
                 Method::Post => self.server.post(path),
                 Method::Get => self.server.get(path),
                 Method::Delete => self.server.delete(path),
+                Method::Patch => self.server.patch(path),
             };
 
             let builder = match body {

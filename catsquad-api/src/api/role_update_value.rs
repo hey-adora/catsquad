@@ -10,7 +10,7 @@ use catsquad_shared::{
     RoleUpdateValueErr, RoleUpdateValueParams, RoleUpdateValueReq, SessionTokenKind,
 };
 
-pub fn from_db_role_add_err(value: DbRoleUpdateValueErr) -> RoleUpdateValueErr {
+fn from_db_role_add_err(value: DbRoleUpdateValueErr) -> RoleUpdateValueErr {
     match value {
         DbRoleUpdateValueErr::DuplicateValue => RoleUpdateValueErr::DuplicateValue,
         DbRoleUpdateValueErr::NotFound => RoleUpdateValueErr::NotFound,
@@ -57,12 +57,9 @@ pub async fn role_update_value(
 
 #[cfg(test)]
 mod test_utils {
-    use std::fmt::Display;
-
+    use crate::{TestServer, auth::create_auth_cookie_str};
     use axum::http::header;
     use catsquad_shared::{self as cs, RoleValue, Uuid, uuid_to_str};
-
-    use crate::{TestServer, auth::create_auth_cookie_str};
 
     impl TestServer {
         pub async fn role_update_value(
@@ -70,9 +67,9 @@ mod test_utils {
             role_id: i64,
             role_values: Vec<RoleValue>,
             session_token: Uuid,
-        ) -> Result<cs::RoleRes, cs::RoleAddErr> {
+        ) -> Result<(), cs::RoleUpdateValueErr> {
             self.client
-                .role_update_value(role_name, role_values)
+                .role_update_value(role_id, role_values)
                 .header_add(
                     header::COOKIE,
                     create_auth_cookie_str(uuid_to_str(session_token)),
@@ -90,58 +87,49 @@ mod test_utils {
 async fn test_api_role_update_value() {
     use catsquad_log::prelude::*;
     use catsquad_shared::RoleValue;
+    use catsquad_shared::UUID_ZERO;
 
     init_log();
-    let server = crate::TestServer::new(0, "test_api_role_add").await;
+    let server = crate::TestServer::new(0, "test_api_role_update_value").await;
 
-    let email = "hey@heyadora.com";
-    let password = "1nnerogGeron@@$";
-    let (_user, session_key) = server.user_add_full("hey", email, password).await;
+    let (_user, session_key) = server
+        .user_add_full("hey", "hey@heyadora.com", "1nnerogGeron@@$")
+        .await;
 
-    // assert errors
+    // assert unauthorized
     {
-        let result = server
-            .role_add("mod", vec![RoleValue::PermissionRoleRemove], session_key)
-            .await;
+        let result = server.role_update_value(0, vec![], UUID_ZERO).await;
+        assert!(matches!(result, Err(RoleUpdateValueErr::Unauthorized(_))));
 
-        assert!(matches!(result, Err(RoleAddErr::Unauthorized(_))));
+        let result = server.role_update_value(0, vec![], session_key).await;
+        assert!(matches!(result, Err(RoleUpdateValueErr::Unauthorized(_))));
+    }
+
+    server.admin("hey").await;
+
+    // assert error
+    {
+        let result = server.role_update_value(0, vec![], session_key).await;
+        assert!(matches!(result, Err(RoleUpdateValueErr::NotFound)));
+
+        let result = server
+            .role_update_value(
+                0,
+                vec![RoleValue::PermissionRoleAdd, RoleValue::PermissionRoleAdd],
+                session_key,
+            )
+            .await;
+        assert!(matches!(result, Err(RoleUpdateValueErr::DuplicateValue)));
     }
 
     // assert success
     {
-        use catsquad_shared::SessionTokenKind;
+        let role = server.role_add("mod", vec![], session_key).await.unwrap();
 
-        server
-            .state
-            .db
-            .role_add(
-                0,
-                SessionTokenKind::Root,
-                "admin",
-                vec![RoleValue::PermissionRoleAdd],
-            )
-            .await
-            .unwrap();
+        let result = server
+            .role_update_value(role.id, vec![RoleValue::PermissionRoleAdd], session_key)
+            .await;
 
-        server
-            .state
-            .db
-            .user_update_role_add(0, "hey", "admin")
-            .await
-            .unwrap();
-
-        server.state.set_time(1);
-
-        let _role_one = server
-            .role_add("mod", vec![RoleValue::PermissionRoleRemove], session_key)
-            .await
-            .unwrap();
-
-        let roles = server.state.db.role_get_all().await.unwrap();
-        assert_eq!(roles.len(), 2);
-        assert_eq!(roles[0].values.len(), 1);
-        assert_eq!(roles[1].values.len(), 1);
-        assert_eq!(roles[0].name, "mod");
-        assert_eq!(roles[1].name, "admin");
+        assert!(matches!(result, Ok(_)));
     }
 }

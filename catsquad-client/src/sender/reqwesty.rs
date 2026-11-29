@@ -69,6 +69,7 @@ impl Sender for ReqwestSender {
                 Method::Post => reqwest::Client::new().post(path.clone()),
                 Method::Get => reqwest::Client::new().get(path.clone()),
                 Method::Delete => reqwest::Client::new().delete(path.clone()),
+                Method::Patch => reqwest::Client::new().patch(path.clone()),
             };
 
             let builder = match body {

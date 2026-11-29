@@ -95,6 +95,7 @@ pub use post_update_title::post_update_title;
 pub use role_add::role_add;
 pub use role_get_all::role_get_all;
 pub use role_remove::role_remove;
+pub use role_update_value::role_update_value;
 pub use session_add::session_add;
 pub use session_remove::session_remove;
 pub use user_add::user_add;

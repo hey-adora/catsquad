@@ -1,18 +1,7 @@
 use crate::state::AppState;
 use catsquad_db::DbUserGetByUsernameErr;
 use catsquad_log::prelude::*;
-use catsquad_shared::{ADMIN_ROLE_NAME, RoleValue, SessionTokenKind, contains_perms};
-
-const ADMIN_ROLES: [RoleValue; 8] = [
-    RoleValue::PermissionRoleAdd,
-    RoleValue::PermissionRoleRemove,
-    RoleValue::PermissionUserSearch,
-    RoleValue::PermissionUserRemoveByUsername,
-    RoleValue::PermissionUserUserUpdateState,
-    RoleValue::PermissionSeeHidden,
-    RoleValue::PermissionSeePostControls,
-    RoleValue::PermissionSeeAdminControls,
-];
+use catsquad_shared::{ADMIN_ROLE_NAME, ROLES_ALL, RoleValue, SessionTokenKind, contains_perms};
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum PromoteAdminErr {
@@ -51,7 +40,7 @@ pub async fn promote_admin(state: AppState) -> Result<i64, PromoteAdminErr> {
             let admin_role_exists = roles.iter().find(|v| v.name == ADMIN_ROLE_NAME);
             let admin_role_id = if let Some(admin_role) = admin_role_exists {
                 // check if contains correct permissions
-                let contains_expected_roles = contains_perms(&ADMIN_ROLES, &admin_role.values);
+                let contains_expected_roles = contains_perms(&ROLES_ALL, &admin_role.values);
                 if !contains_expected_roles {
                     let result = state
                         .db
@@ -59,7 +48,7 @@ pub async fn promote_admin(state: AppState) -> Result<i64, PromoteAdminErr> {
                             SessionTokenKind::Root,
                             0,
                             admin_role.id,
-                            ADMIN_ROLES.to_vec(),
+                            ROLES_ALL.to_vec(),
                         )
                         .await;
                     match result {
@@ -80,7 +69,7 @@ pub async fn promote_admin(state: AppState) -> Result<i64, PromoteAdminErr> {
                         0,
                         SessionTokenKind::Root,
                         ADMIN_ROLE_NAME,
-                        ADMIN_ROLES.to_vec(),
+                        ROLES_ALL.to_vec(),
                     )
                     .await;
                 let admin_role = match result {
@@ -210,8 +199,8 @@ async fn test_promote_admin_empty() {
 
         assert!(!keep_checking);
         assert_eq!(user1.roles_ids.len(), 1); // we added only 1 role
-        trace!(" {ADMIN_ROLES:#?} {:#?}", admin_role.values);
-        assert!(contains_perms(&ADMIN_ROLES, &admin_role.values));
+        trace!(" {ROLES_ALL:#?} {:#?}", admin_role.values);
+        assert!(contains_perms(&ROLES_ALL, &admin_role.values));
     }
 }
 
@@ -265,6 +254,6 @@ async fn test_promote_admin_update_role() {
 
         assert!(!keep_checking);
         assert_eq!(user1.roles_ids.len(), 1); // we added only 1 role
-        assert!(contains_perms(&ADMIN_ROLES, &admin_role.values));
+        assert!(contains_perms(&ROLES_ALL, &admin_role.values));
     }
 }

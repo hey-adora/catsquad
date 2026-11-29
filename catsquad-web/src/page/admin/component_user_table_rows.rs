@@ -7,15 +7,15 @@ use wasm_bindgen::JsCast;
 use web_sys::HtmlInputElement;
 
 #[component]
-pub fn UserTableRows(spawner: Spawner, user_state: UsersState<XMLSender>) -> impl IntoView {
+pub fn UserTableRows(spawner: Spawner, users_state: UsersState<XMLSender>) -> impl IntoView {
     let view_users = move || {
-        let user_len = user_state.users.with(|v| v.len());
+        let user_len = users_state.users.with(|v| v.len());
 
         (0..user_len)
             .into_iter()
             .map(|i: usize| {
                 view! {
-                    <UserTableRow spawner user_state index=i/>
+                    <UserTableRow spawner users_state index=i/>
                 }
             })
             .collect_view()
@@ -29,7 +29,7 @@ pub fn UserTableRows(spawner: Spawner, user_state: UsersState<XMLSender>) -> imp
 #[component]
 pub fn UserTableRow(
     spawner: Spawner,
-    user_state: UsersState<XMLSender>,
+    users_state: UsersState<XMLSender>,
     index: usize,
     // user: UserSearchRes,
 ) -> impl IntoView {
@@ -37,67 +37,67 @@ pub fn UserTableRow(
     // let checked = RwSignal::new(false);
 
     let username_tracked = move || {
-        user_state
+        users_state
             .users
             .with(|v| v.get(index).map(|v| v.username.clone()))
             .unwrap_or_default()
     };
     let username_untracked = move || {
-        user_state
+        users_state
             .users
             .with_untracked(|v| v.get(index).map(|v| v.username.clone()))
             .unwrap_or_default()
     };
     let state = move || {
-        user_state
+        users_state
             .users
             .with(|v| v.get(index).map(|v| v.state.clone()))
             .unwrap_or_default()
     };
     let email = move || {
-        user_state
+        users_state
             .users
             .with(|v| v.get(index).map(|v| v.email.clone()))
             .unwrap_or_default()
     };
     let likes = move || {
-        user_state
+        users_state
             .users
             .with(|v| v.get(index).map(|v| v.likes.clone()))
             .unwrap_or_default()
     };
     let followers = move || {
-        user_state
+        users_state
             .users
             .with(|v| v.get(index).map(|v| v.followers.clone()))
             .unwrap_or_default()
     };
     let following = move || {
-        user_state
+        users_state
             .users
             .with(|v| v.get(index).map(|v| v.following.clone()))
             .unwrap_or_default()
     };
     let support = move || {
-        user_state
+        users_state
             .users
             .with(|v| v.get(index).map(|v| v.support.clone()))
             .unwrap_or_default()
     };
     let aboutme = move || {
-        user_state
+        users_state
             .users
             .with(|v| v.get(index).map(|v| v.aboutme.clone()))
             .unwrap_or_default()
     };
     let ip = move || {
-        user_state
+        users_state
             .users
             .with(|v| v.get(index).map(|v| v.ip.clone()))
             .unwrap_or_default()
     };
     let agent = move || {
-        user_state
+        users_state
             .users
             .with(|v| v.get(index).map(|v| v.agent.clone()))
             .unwrap_or_default()
@@ -105,25 +105,25 @@ pub fn UserTableRow(
 
     let id = move || format!("{}_checkbox", username_tracked());
     let row_is_checked_tracked = move || {
-        user_state.checked_usernames.with(|v| {
+        users_state.checked_usernames.with(|v| {
             let username = username_tracked();
             v.iter().any(|v| *v == username)
         })
     };
-    let is_checked = move || row_is_checked_tracked() || user_state.check_all.get();
+    let is_checked = move || row_is_checked_tracked() || users_state.check_all.get();
 
     let on_check_fn = move |_event| {
         let username = username_untracked();
-        let is_checked = user_state
+        let is_checked = users_state
             .checked_usernames
             .with_untracked(|v| v.iter().any(|v| *v == username));
 
         trace!("on_check_fn {username} {is_checked}");
 
         if !is_checked {
-            user_state.add_checked_username(username);
+            users_state.add_checked_username(username);
         } else {
-            user_state.remove_checked_username(username);
+            users_state.remove_checked_username(username);
         }
     };
 
