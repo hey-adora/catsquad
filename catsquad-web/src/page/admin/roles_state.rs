@@ -69,11 +69,12 @@ where
         self.checked_roles.update(|v| v.clear());
     }
 
-    pub fn add_checked_roles(&self, role_id: i64) {
+    pub fn add_checked(&self, role_id: i64) {
         self.checked_roles.update(|v| v.push(role_id));
     }
 
-    pub fn remove_checked_username(&self, role_id: i64) {
+    // TODO maybe test this
+    pub fn remove_checked(&self, role_id: i64) {
         self.checked_roles.update(|v| {
             let Some(pos) = v.iter().position(|v| *v == role_id) else {
                 return;
@@ -83,6 +84,15 @@ where
     }
 
     pub fn get_checked_roles(&self) -> Vec<i64> {
+        if self.check_all.get() {
+            self.roles
+                .with(|v| v.iter().map(|v| v.id).collect::<Vec<i64>>())
+        } else {
+            self.checked_roles.get()
+        }
+    }
+
+    pub fn get_checked_roles_untrcked(&self) -> Vec<i64> {
         if self.check_all.get_untracked() {
             self.roles
                 .with_untracked(|v| v.iter().map(|v| v.id).collect::<Vec<i64>>())
@@ -154,12 +164,12 @@ where
             }
         };
 
-        self.roles.update(|v| v.push(role));
+        self.roles.update(|v| v.insert(0, role));
     }
 
-    pub async fn remove_role(&self) {
+    pub async fn remove_roles_checked(&self) {
         let client = self.client.get_value();
-        let selected_roles = self.get_checked_roles();
+        let selected_roles = self.get_checked_roles_untrcked();
 
         self.err_general.update(|v| v.clear());
 
@@ -177,6 +187,13 @@ where
 
             self.roles.update(|v| {
                 let Some(pos) = v.iter().position(|v| v.id == role_id) else {
+                    return;
+                };
+                v.remove(pos);
+            });
+
+            self.checked_roles.update(|v| {
+                let Some(pos) = v.iter().position(|v| *v == role_id) else {
                     return;
                 };
                 v.remove(pos);
@@ -291,8 +308,8 @@ async fn test_roles_state() {
         roles_state.add_role("mod", vec![]).await;
 
         assert_eq!(roles_state.roles.get_untracked().len(), 2);
-        assert_eq!(roles_state.roles.get_untracked()[0].name, "admin");
-        assert_eq!(roles_state.roles.get_untracked()[1].name, "mod");
+        assert_eq!(roles_state.roles.get_untracked()[0].name, "mod");
+        assert_eq!(roles_state.roles.get_untracked()[1].name, "admin");
         assert!(roles_state.err_general.get_untracked().is_empty());
 
         roles_state
@@ -300,14 +317,14 @@ async fn test_roles_state() {
             .await;
 
         assert_eq!(roles_state.roles.get_untracked().len(), 3);
-        assert_eq!(roles_state.roles.get_untracked()[0].name, "admin");
-        assert_eq!(roles_state.roles.get_untracked()[1].name, "mod");
-        assert_eq!(roles_state.roles.get_untracked()[2].name, "mod2");
-        assert_eq!(roles_state.roles.get_untracked()[2].values.len(), 1);
+        assert_eq!(roles_state.roles.get_untracked()[0].name, "mod2");
+        assert_eq!(roles_state.roles.get_untracked()[0].values.len(), 1);
         assert_eq!(
-            roles_state.roles.get_untracked()[2].values[0],
+            roles_state.roles.get_untracked()[0].values[0],
             RoleValue::PermissionRoleAdd
         );
+        assert_eq!(roles_state.roles.get_untracked()[1].name, "mod");
+        assert_eq!(roles_state.roles.get_untracked()[2].name, "admin");
         assert!(roles_state.err_general.get_untracked().is_empty());
     }
 
@@ -320,81 +337,92 @@ async fn test_roles_state() {
             .await;
 
         assert_eq!(roles_state.roles.get_untracked().len(), 3);
-        assert_eq!(roles_state.roles.get_untracked()[0].name, "admin");
+
+        assert_eq!(roles_state.roles.get_untracked()[0].name, "mod2");
+        assert_eq!(roles_state.roles.get_untracked()[0].values.len(), 1);
+        assert_eq!(
+            roles_state.roles.get_untracked()[0].values[0],
+            RoleValue::PermissionRoleAdd
+        );
+
         assert_eq!(roles_state.roles.get_untracked()[1].name, "mod");
         assert_eq!(roles_state.roles.get_untracked()[1].values.len(), 1);
         assert_eq!(
             roles_state.roles.get_untracked()[1].values[0],
             RoleValue::PermissionUserSearch
         );
-        assert_eq!(roles_state.roles.get_untracked()[2].name, "mod2");
-        assert_eq!(roles_state.roles.get_untracked()[2].values.len(), 1);
-        assert_eq!(
-            roles_state.roles.get_untracked()[2].values[0],
-            RoleValue::PermissionRoleAdd
-        );
+
+        assert_eq!(roles_state.roles.get_untracked()[2].name, "admin");
+
         assert!(roles_state.err_general.get_untracked().is_empty());
     }
 
     // success remove
     {
         let role_mod_id = roles_state.roles.get_untracked()[1].id;
-        roles_state.add_checked_roles(role_mod_id);
+        roles_state.add_checked(role_mod_id);
 
-        roles_state.remove_role().await;
+        let selected_roles = roles_state.checked_roles.get_untracked();
+        assert_eq!(selected_roles.len(), 1);
+
+        roles_state.remove_roles_checked().await;
+
+        let selected_roles = roles_state.checked_roles.get_untracked();
+        assert_eq!(selected_roles.len(), 0); // TODO check of other tables remove deleted items correctly
 
         assert_eq!(roles_state.roles.get_untracked().len(), 2);
-        assert_eq!(roles_state.roles.get_untracked()[0].name, "admin");
-        assert_eq!(roles_state.roles.get_untracked()[1].name, "mod2");
+        assert_eq!(roles_state.roles.get_untracked()[0].name, "mod2");
+        assert_eq!(roles_state.roles.get_untracked()[1].name, "admin");
     }
 
     // assert check_all
     {
         roles_state.clear_checked();
-        let roles = roles_state.get_checked_roles();
+        let roles = roles_state.get_checked_roles_untrcked();
         assert_eq!(roles.len(), 0);
 
         roles_state.check_all.set(true);
-        let roles = roles_state.get_checked_roles();
+        let roles = roles_state.get_checked_roles_untrcked();
         assert_eq!(roles.len(), 2);
 
         roles_state.check_all.set(false);
-        let roles = roles_state.get_checked_roles();
+        let roles = roles_state.get_checked_roles_untrcked();
         assert_eq!(roles.len(), 0);
     }
 
     // assert success add_role_value
     {
-        let role_mod2_id = roles_state.roles.get_untracked()[1].id;
+        let role_mod2_id = roles_state.roles.get_untracked()[0].id;
 
         roles_state
             .add_role_value(role_mod2_id, RoleValue::PermissionRoleRemove)
             .await;
 
-        assert_eq!(roles_state.roles.get_untracked()[0].name, "admin");
-        assert_eq!(roles_state.roles.get_untracked()[1].name, "mod2");
+        assert_eq!(roles_state.roles.get_untracked()[0].name, "mod2");
         assert_eq!(
-            roles_state.roles.get_untracked()[1].values,
+            roles_state.roles.get_untracked()[0].values,
             vec![
                 RoleValue::PermissionRoleAdd,
                 RoleValue::PermissionRoleRemove
             ]
         );
+
+        assert_eq!(roles_state.roles.get_untracked()[1].name, "admin");
     }
 
     // assert success remove_role_value
     {
-        let role_mod2_id = roles_state.roles.get_untracked()[1].id;
+        let role_mod2_id = roles_state.roles.get_untracked()[0].id;
 
         roles_state
             .remove_role_value(role_mod2_id, RoleValue::PermissionRoleRemove)
             .await;
 
-        assert_eq!(roles_state.roles.get_untracked()[0].name, "admin");
-        assert_eq!(roles_state.roles.get_untracked()[1].name, "mod2");
+        assert_eq!(roles_state.roles.get_untracked()[0].name, "mod2");
         assert_eq!(
-            roles_state.roles.get_untracked()[1].values,
+            roles_state.roles.get_untracked()[0].values,
             vec![RoleValue::PermissionRoleAdd,]
         );
+        assert_eq!(roles_state.roles.get_untracked()[1].name, "admin");
     }
 }

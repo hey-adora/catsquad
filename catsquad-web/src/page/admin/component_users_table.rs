@@ -51,6 +51,7 @@ pub fn UsersTable(spawner: Spawner, users_state: UsersState<XMLSender>) -> impl 
                                 <th>"followers"</th>
                                 <th>"following"</th>
                                 <th>"agent"</th>
+                                <th>"roles"</th>
                                 <th>"support"</th>
                                 <th>"aboutme"</th>
                               </tr>

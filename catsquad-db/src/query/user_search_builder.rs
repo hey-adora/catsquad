@@ -25,6 +25,8 @@ pub struct DbUserSearch {
     pub username: String,
     #[sqlx(rename = "user_state")]
     pub state: String,
+    #[sqlx(rename = "user_roles")]
+    pub roles: Vec<i64>,
     #[sqlx(rename = "user_email")]
     pub email: String,
     #[sqlx(rename = "user_support")]
@@ -158,6 +160,7 @@ impl Db {
             "
              user_username,
              user_state,
+             user_roles,
              user_email,
              user_support,
              user_aboutme,

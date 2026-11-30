@@ -11,6 +11,7 @@ pub const LINK_API_ROLE: &str = "/api/role/{role_name}";
 
 pub const ROLE_VALUE_PERMISSION_ROLE_ADD: &'static str = "permission_role_add";
 pub const ROLE_VALUE_PERMISSION_ROLE_REMOVE: &'static str = "permission_role_remove";
+pub const ROLE_VALUE_PERMISSION_ROLE_ORD: &'static str = "permission_role_ord";
 pub const ROLE_VALUE_PERMISSION_ROLE_UPDATE_VALUE: &'static str = "permission_role_update_value";
 pub const ROLE_VALUE_PERMISSION_USER_SEARCH: &'static str = "permission_user_search";
 pub const ROLE_VALUE_PERMISSION_USER_UPDATE_STATE: &'static str = "permission_user_update_state";
@@ -20,9 +21,10 @@ pub const ROLE_VALUE_PERMISSION_SEE_HIDDEN: &'static str = "permission_see_hidde
 pub const ROLE_VALUE_PERMISSION_SEE_POST_CONTROLS: &'static str = "permission_see_post_controls";
 pub const ROLE_VALUE_PERMISSION_SEE_ADMIN_CONTROLS: &'static str = "permission_see_admin_controls";
 
-pub const ROLES_ALL: [RoleValue; 9] = [
+pub const ROLES_ALL: [RoleValue; 10] = [
     RoleValue::PermissionRoleAdd,
     RoleValue::PermissionRoleRemove,
+    RoleValue::PermissionRoleOrd,
     RoleValue::PermissionRoleUpdateValue,
     RoleValue::PermissionSeeAdminControls,
     RoleValue::PermissionSeeHidden,
@@ -47,6 +49,7 @@ pub struct RoleRes {
 pub enum RoleValue {
     PermissionRoleAdd,
     PermissionRoleRemove,
+    PermissionRoleOrd,
     PermissionRoleUpdateValue,
     PermissionSeeAdminControls,
     PermissionSeeHidden,
@@ -176,6 +179,7 @@ impl RoleValue {
         match self {
             Self::PermissionRoleAdd => ROLE_VALUE_PERMISSION_ROLE_ADD,
             Self::PermissionRoleRemove => ROLE_VALUE_PERMISSION_ROLE_REMOVE,
+            Self::PermissionRoleOrd => ROLE_VALUE_PERMISSION_ROLE_ORD,
             Self::PermissionRoleUpdateValue => ROLE_VALUE_PERMISSION_ROLE_UPDATE_VALUE,
             Self::PermissionUserSearch => ROLE_VALUE_PERMISSION_USER_SEARCH,
             Self::PermissionUserUserUpdateState => ROLE_VALUE_PERMISSION_USER_UPDATE_STATE,
@@ -200,6 +204,7 @@ impl TryFrom<&str> for RoleValue {
         let result = match value {
             ROLE_VALUE_PERMISSION_ROLE_ADD => Self::PermissionRoleAdd,
             ROLE_VALUE_PERMISSION_ROLE_REMOVE => Self::PermissionRoleRemove,
+            ROLE_VALUE_PERMISSION_ROLE_ORD => Self::PermissionRoleOrd,
             ROLE_VALUE_PERMISSION_ROLE_UPDATE_VALUE => Self::PermissionRoleUpdateValue,
             ROLE_VALUE_PERMISSION_USER_SEARCH => Self::PermissionUserSearch,
             ROLE_VALUE_PERMISSION_USER_UPDATE_STATE => Self::PermissionUserUserUpdateState,

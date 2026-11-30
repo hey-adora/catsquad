@@ -4,7 +4,7 @@ use catsquad_client::{Client, Response, Sender};
 use catsquad_log::prelude::*;
 #[cfg(test)]
 use catsquad_shared::Uuid;
-use catsquad_shared::{Order, TimeRange, UserSearchFields, UserSearchRes, UserState};
+use catsquad_shared::{Order, RoleRes, TimeRange, UserSearchFields, UserSearchRes, UserState};
 use leptos::prelude::*;
 use std::fmt::Debug;
 
@@ -17,6 +17,7 @@ where
     pub err_fetch: RwSignal<String>,
     pub err_remove: RwSignal<String>,
     pub err_state: RwSignal<String>,
+    pub roles_all: RwSignal<Vec<RoleRes>>,
     pub users: RwSignal<Vec<UserSearchRes>>,
     pub param_search_order: RwSignal<Order>,
     pub param_search_limit: RwSignal<usize>,
@@ -62,6 +63,7 @@ where
             err_fetch: RwSignal::new(String::new()),
             err_remove: RwSignal::new(String::new()),
             err_state: RwSignal::new(String::new()),
+            roles_all: RwSignal::new(Vec::new()),
             users: RwSignal::new(Vec::new()),
             param_search_order: RwSignal::new(Order::ThreeTwoOne),
             param_search_limit: RwSignal::new(100),
@@ -151,6 +153,21 @@ where
                 }
             };
             self.users.set(users);
+        }
+
+        // get roles
+        {
+            let result = client.role_get_all().send().await.into_json().await;
+            let roles = match result {
+                Ok(v) => v,
+                Err(err) => {
+                    let err = format!("user_state error {err}");
+                    error!("{err}");
+                    self.err_fetch.set(err);
+                    return;
+                }
+            };
+            self.roles_all.set(roles);
         }
     }
 
@@ -304,6 +321,29 @@ where
                 }
             }
         });
+    }
+
+    pub async fn update_user_roles(&self, role_names: &str) {
+        let client = self.client.get_value();
+
+        let roles_all = self.roles_all.get_untracked();
+        let role_names = role_names.trim();
+        let role_names = role_names.split(',');
+
+        let mut role_ids = Vec::new();
+
+        for role_name in role_names {
+            let role_id = roles_all
+                .iter()
+                .find(|role| role.name == role_name)
+                .map(|v| v.id);
+            if let Some(role_id) = role_id {
+                role_ids.push(role_id);
+            }
+        }
+
+        //         client.user_update_r
+        // client.role_update_value(role_id, role_values)
     }
 }
 

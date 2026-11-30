@@ -51,6 +51,7 @@ mod user_search;
 mod user_update_aboutme;
 mod user_update_password_by_token;
 mod user_update_pfp;
+mod user_update_roles_by_ids;
 mod user_update_state;
 mod user_update_support;
 mod user_update_username;

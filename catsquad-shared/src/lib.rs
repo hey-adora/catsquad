@@ -133,6 +133,32 @@ fn serde_to_user_state<'de, D: serde::Deserializer<'de>>(
         .and_then(|v| UserState::try_from(v).map_err(serde::de::Error::custom))
 }
 
+fn serde_from_i64_vec<S: serde::Serializer>(
+    v: &Vec<i64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::Serialize;
+    let output = v
+        .into_iter()
+        .map(|v| v.to_string())
+        .collect::<Vec<String>>()
+        .join(",");
+    output.serialize(serializer)
+}
+
+fn serde_to_i64_vec<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<i64>, D::Error> {
+    use serde::Deserialize;
+
+    String::deserialize(deserializer).and_then(|v| {
+        v.split(',')
+            .map(|v| i64::from_str_radix(v, 10))
+            .collect::<Result<Vec<i64>, _>>()
+            .map_err(serde::de::Error::custom)
+    })
+}
+
 fn serde_from_string_vec<S: serde::Serializer>(
     v: &Vec<String>,
     serializer: S,

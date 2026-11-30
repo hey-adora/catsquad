@@ -4,7 +4,7 @@ use catsquad_client::XMLSender;
 use catsquad_log::prelude::*;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::HtmlInputElement;
+use web_sys::{HtmlInputElement, HtmlTextAreaElement};
 
 #[component]
 pub fn UserTableRows(spawner: Spawner, users_state: UsersState<XMLSender>) -> impl IntoView {
@@ -103,6 +103,57 @@ pub fn UserTableRow(
             .unwrap_or_default()
     };
 
+    let roles = move || {
+        let roles_all = users_state.roles_all.get();
+        let ids = users_state
+            .users
+            .with(|v| v.get(index).map(|v| v.roles_ids.clone()))
+            .unwrap_or_default();
+
+        let output = ids
+            .into_iter()
+            .map(|role_id| {
+                let role_name = roles_all
+                    .iter()
+                    .find(|role| role.id == role_id)
+                    .map(|role| role.name.clone());
+
+                (role_id, role_name)
+            })
+            .fold(String::new(), |mut output, (role_id, role_name)| {
+                if let Some(role_name) = role_name {
+                    output.push_str(role_name.as_str());
+                } else {
+                    output.push_str(format!("<missing role {role_id}>").as_str());
+                };
+                output.push(',');
+
+                output
+            });
+
+        output
+    };
+
+    let input_role_names = NodeRef::new();
+
+    let on_role_change = move |_| {
+        let Some(input_role_names_elm): Option<HtmlTextAreaElement> =
+            input_role_names.get_untracked()
+        else {
+            return;
+        };
+
+        // let roles_all = users_state.roles_all.get_untracked();
+        // let role_names = input_role_names_elm.value();
+        // let role_names = role_names.trim();
+        // let role_names = role_names.split(',');
+        // let role_ids = role_names
+        //     .into_iter()
+        //     .map(|role_name| roles_all.iter().find(|role| role.name == role_name).map(|v| v.));
+
+        trace!("hello role change");
+    };
+
     let id = move || format!("{}_checkbox", username_tracked());
     let row_is_checked_tracked = move || {
         users_state.checked_usernames.with(|v| {
@@ -164,6 +215,11 @@ pub fn UserTableRow(
             <td>
                 <textarea class="whitespace-nowrap" rows=1 cols=20>
                     {agent}
+                </textarea>
+            </td>
+            <td>
+                <textarea on:change=on_role_change node_ref=input_role_names class="whitespace-nowrap" rows=1 cols=20>
+                    {roles}
                 </textarea>
             </td>
             <td>

@@ -83,6 +83,7 @@ pub mod user_update_password_by_username;
 pub mod user_update_pfp;
 pub mod user_update_role_add;
 pub mod user_update_role_remove;
+pub mod user_update_roles_by_ids;
 pub mod user_update_state; // auth_v2
 pub mod user_update_storage;
 pub mod user_update_support;

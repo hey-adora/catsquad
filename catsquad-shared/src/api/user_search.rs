@@ -17,6 +17,7 @@ pub fn link_relative_user_search(params: UserSearchParams) -> String {
 pub struct UserSearchRes {
     pub username: String,
     pub state: String,
+    pub roles_ids: Vec<i64>,
     pub email: String,
     pub pfp_hash: i64,
     pub pfp_proccesed: bool,

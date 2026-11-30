@@ -48,26 +48,16 @@ async fn test_user_search_users() {
 
     let db = Db::test_db(0, "test_user_search_users").await;
 
-    let create_user = async |i: usize| {
+    let create_user = async |i: usize, roles: Vec<RoleValue>| {
         let username = format!("hey{i}");
         let email = format!("hey{i}@heyadora.com");
-        user_add_with_roles(
-            &db,
-            i as u64,
-            10,
-            10,
-            username,
-            "pss",
-            email,
-            vec![] as Vec<RoleValue>,
-        )
-        .await
+        user_add_with_roles(&db, i as u64, 10, 10, username, "pss", email, roles).await
     };
 
-    let (_user0, token0) = create_user(0).await;
+    let (_user0, token0) = create_user(0, vec![]).await;
 
     for i in 1..10 {
-        let _ = create_user(i).await;
+        let _ = create_user(i, vec![]).await;
     }
 
     // assert success
@@ -87,6 +77,8 @@ async fn test_user_search_users() {
             .unwrap();
         assert_eq!(users.len(), 10);
         assert_eq!(users[0].username, "hey0");
+        assert_eq!(users[0].roles.len(), 1);
+        assert_eq!(users[1].roles.len(), 1);
         assert_eq!(users[9].username, "hey9");
 
         let users = db
