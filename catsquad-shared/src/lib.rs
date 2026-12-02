@@ -83,6 +83,7 @@ pub use api::user_search::*;
 pub use api::user_update_aboutme::*;
 pub use api::user_update_password_by_token::*;
 pub use api::user_update_pfp::*;
+pub use api::user_update_roles_by_ids::*;
 pub use api::user_update_state::*;
 pub use api::user_update_support::*;
 pub use api::user_update_username::*;
@@ -152,6 +153,9 @@ fn serde_to_i64_vec<'de, D: serde::Deserializer<'de>>(
     use serde::Deserialize;
 
     String::deserialize(deserializer).and_then(|v| {
+        if v.is_empty() {
+            return Ok(Vec::new());
+        }
         v.split(',')
             .map(|v| i64::from_str_radix(v, 10))
             .collect::<Result<Vec<i64>, _>>()

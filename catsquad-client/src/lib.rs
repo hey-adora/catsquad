@@ -656,6 +656,17 @@ where
         )
     }
 
+    pub fn user_update_roles_by_ids(
+        &self,
+        username: impl Display,
+        roles_ids: Vec<i64>,
+    ) -> Builder<TSender, (), cs::UserUpdateRolesByIdsErr> {
+        self.post_form(
+            cs::link_relative_user_update_roles_by_ids(username),
+            cs::UserUpdateRolesByIdsReq { roles_ids },
+        )
+    }
+
     pub fn user_update_support(
         &self,
         new_support: impl Into<String>,

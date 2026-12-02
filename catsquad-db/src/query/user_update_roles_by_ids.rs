@@ -40,7 +40,7 @@ impl Db {
         auth_session_token: SessionTokenKind,
         time: u64,
         user_username: impl Into<String>,
-        mut role_ids: Vec<i64>,
+        role_ids: Vec<i64>,
     ) -> Result<(), DbUserUpdateRolesByIdsErr> {
         let user_username = user_username.into();
         // let role_name = role_name.into();
@@ -67,16 +67,19 @@ impl Db {
 
         // checks duplicate roles
         {
-            let debug_info_before = role_ids.clone();
+            // TODO check if it maintais order correctly in other quaries
+            // sorting the original changes the order
 
-            let len_before = role_ids.len();
-            role_ids.sort();
-            role_ids.dedup();
-            let len_after = role_ids.len();
+            let mut ids = role_ids.clone();
+
+            let len_before = ids.len();
+            ids.sort();
+            ids.dedup();
+            let len_after = ids.len();
 
             if len_after != len_before {
                 return Err(DbUserUpdateRolesByIdsErr::DuplicateIds {
-                    roles_ids: debug_info_before,
+                    roles_ids: role_ids,
                 });
             }
         }
@@ -167,6 +170,8 @@ async fn test_user_update_roles_by_ids() {
     init_log();
 
     let db = Db::test_db(0, "test_user_update_role_add").await;
+
+    // TODO assert if it maintains roles order correctly
 
     // let user1 = user_add_with_roles(
     //     &db,

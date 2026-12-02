@@ -1,5 +1,5 @@
 use super::roles_state::Role;
-use crate::{Btn, SVGTrash, hook::Spawner, page::admin::roles_state::RolesState};
+use crate::{Btn, Errs, SVGTrash, hook::Spawner, page::admin::roles_state::RolesState};
 use catsquad_client::XMLSender;
 use catsquad_log::prelude::*;
 use catsquad_shared::{ROLES_ALL, RoleValue};
@@ -69,12 +69,16 @@ pub fn RolesTable(spawner: Spawner, roles_state: RolesState<XMLSender>) -> impl 
 
         format!("delete \"{roles}\" roles?")
     };
+
+    let roles_count = move || roles_state.roles.with(|v| v.len());
     // on:keydown=input_search_fn
     // node_ref=input_search_query
 
     view! {
         <div class="flex flex-col gap-2 ">
-            <h2 class="font-bold text-[1.1rem] text-base06">"Roles * "{0}</h2>
+            <h2 class="font-bold text-[1.1rem] text-base06">"Roles * "{roles_count}</h2>
+
+            <Errs error=roles_state.err_general/>
 
             <div class="flex gap-2">
                 <input

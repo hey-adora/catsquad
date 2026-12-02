@@ -15,6 +15,7 @@ pub fn from_db_user_get(value: DbUserGet) -> UserGetRes {
         state: UserState::try_from(value.state)
             .inspect_err(|err| error!("{err}"))
             .unwrap_or(UserState::Active),
+        roles_ids: value.roles,
         pfp_hash: value.pfp_image_hash,
         pfp_proccesed: value.pfp_image_proccesed,
         followers: value.followers_count,

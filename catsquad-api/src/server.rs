@@ -294,6 +294,10 @@ pub async fn app(state: AppState) -> Router {
                 .delete(api::role_remove)
                 .patch(api::role_update_value),
         )
+        .route(
+            cs::LINK_API_USER_UPDATE_ROLES_BY_IDS,
+            post(api::user_update_roles_by_ids),
+        )
         .route(cs::LINK_API_USER_UPDATE_STATE, post(api::user_update_state))
         .route(cs::LINK_API_COMMENT_SEARCH, get(api::comment_search))
         .route(

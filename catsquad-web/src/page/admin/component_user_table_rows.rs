@@ -103,36 +103,7 @@ pub fn UserTableRow(
             .unwrap_or_default()
     };
 
-    let roles = move || {
-        let roles_all = users_state.roles_all.get();
-        let ids = users_state
-            .users
-            .with(|v| v.get(index).map(|v| v.roles_ids.clone()))
-            .unwrap_or_default();
-
-        let output = ids
-            .into_iter()
-            .map(|role_id| {
-                let role_name = roles_all
-                    .iter()
-                    .find(|role| role.id == role_id)
-                    .map(|role| role.name.clone());
-
-                (role_id, role_name)
-            })
-            .fold(String::new(), |mut output, (role_id, role_name)| {
-                if let Some(role_name) = role_name {
-                    output.push_str(role_name.as_str());
-                } else {
-                    output.push_str(format!("<missing role {role_id}>").as_str());
-                };
-                output.push(',');
-
-                output
-            });
-
-        output
-    };
+    let roles = move || users_state.get_user_role_names_tracked(index);
 
     let input_role_names = NodeRef::new();
 
@@ -143,15 +114,16 @@ pub fn UserTableRow(
             return;
         };
 
-        // let roles_all = users_state.roles_all.get_untracked();
-        // let role_names = input_role_names_elm.value();
-        // let role_names = role_names.trim();
-        // let role_names = role_names.split(',');
-        // let role_ids = role_names
-        //     .into_iter()
-        //     .map(|role_name| roles_all.iter().find(|role| role.name == role_name).map(|v| v.));
+        let username = username_untracked();
+        let new_roles_names = input_role_names_elm.value();
 
-        trace!("hello role change");
+        trace!("hello role change {username} '{new_roles_names}'");
+
+        spawner.spawn(async move {
+            users_state
+                .update_user_roles(username, new_roles_names.as_str())
+                .await;
+        });
     };
 
     let id = move || format!("{}_checkbox", username_tracked());

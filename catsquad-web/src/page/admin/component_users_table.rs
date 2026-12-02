@@ -27,6 +27,8 @@ pub fn UsersTable(spawner: Spawner, users_state: UsersState<XMLSender>) -> impl 
 
             <Errs error=users_state.err_fetch  />
             <Errs error=users_state.err_remove  />
+            <Errs error=users_state.err_state  />
+            <Errs error=users_state.err_roles  />
 
             <UserTableControls users_state spawner />
 

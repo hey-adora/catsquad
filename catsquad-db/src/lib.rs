@@ -84,6 +84,7 @@ pub use query::user_update_password_by_username::*;
 pub use query::user_update_pfp::*;
 pub use query::user_update_role_add::*;
 pub use query::user_update_role_remove::*;
+pub use query::user_update_roles_by_ids::*;
 pub use query::user_update_state::*;
 pub use query::user_update_support::*;
 pub use query::user_update_username::*;

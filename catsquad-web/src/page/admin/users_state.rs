@@ -2,9 +2,9 @@
 use catsquad_client::XMLSender;
 use catsquad_client::{Client, Response, Sender};
 use catsquad_log::prelude::*;
-#[cfg(test)]
-use catsquad_shared::Uuid;
 use catsquad_shared::{Order, RoleRes, TimeRange, UserSearchFields, UserSearchRes, UserState};
+#[cfg(test)]
+use catsquad_shared::{SessionTokenKind, Uuid};
 use leptos::prelude::*;
 use std::fmt::Debug;
 
@@ -17,6 +17,7 @@ where
     pub err_fetch: RwSignal<String>,
     pub err_remove: RwSignal<String>,
     pub err_state: RwSignal<String>,
+    pub err_roles: RwSignal<String>,
     pub roles_all: RwSignal<Vec<RoleRes>>,
     pub users: RwSignal<Vec<UserSearchRes>>,
     pub param_search_order: RwSignal<Order>,
@@ -63,6 +64,7 @@ where
             err_fetch: RwSignal::new(String::new()),
             err_remove: RwSignal::new(String::new()),
             err_state: RwSignal::new(String::new()),
+            err_roles: RwSignal::new(String::new()),
             roles_all: RwSignal::new(Vec::new()),
             users: RwSignal::new(Vec::new()),
             param_search_order: RwSignal::new(Order::ThreeTwoOne),
@@ -270,11 +272,14 @@ where
         };
 
         self.users.try_update(|v| {
-            for username in usernames {
-                if let Some(pos) = v.iter().position(|v| v.username == username) {
+            for username in &usernames {
+                if let Some(pos) = v.iter().position(|v| v.username == *username) {
                     v.swap_remove(pos);
                 }
             }
+        });
+        self.checked_usernames.try_update(|v| {
+            v.clear();
         });
     }
 
@@ -323,27 +328,162 @@ where
         });
     }
 
-    pub async fn update_user_roles(&self, role_names: &str) {
+    pub async fn update_user_roles(&self, username: impl Into<String>, role_names: &str) {
         let client = self.client.get_value();
 
-        let roles_all = self.roles_all.get_untracked();
-        let role_names = role_names.trim();
-        let role_names = role_names.split(',');
+        self.err_roles.update(|v| v.clear());
 
-        let mut role_ids = Vec::new();
+        let username = username.into();
+        let (roles_ids, errors) = {
+            let roles_all = self.roles_all.get_untracked();
+            let role_names = role_names.trim();
+            let role_names = role_names.split(',');
 
-        for role_name in role_names {
-            let role_id = roles_all
-                .iter()
-                .find(|role| role.name == role_name)
-                .map(|v| v.id);
-            if let Some(role_id) = role_id {
-                role_ids.push(role_id);
+            let mut role_ids = Vec::new();
+            let mut errors = String::new();
+
+            for role_name in role_names {
+                let role_name = role_name.trim();
+
+                let role_id = roles_all
+                    .iter()
+                    .find(|role| role.name == role_name)
+                    .map(|v| v.id);
+
+                if let Some(role_id) = role_id {
+                    role_ids.push(role_id);
+                } else {
+                    errors += &format!("role {role_name} doesn't exist\n");
+                }
+            }
+
+            (role_ids, errors)
+        };
+
+        if !errors.is_empty() {
+            self.err_roles.set(errors);
+            return;
+        }
+
+        let result = client
+            .user_update_roles_by_ids(&username, roles_ids.clone())
+            .send()
+            .await
+            .into_json()
+            .await;
+
+        match result {
+            Ok(_) => (),
+            Err(err) => {
+                let err = format!("user_state error {err}");
+                error!("{err}");
+                self.err_roles.set(err);
+                return;
             }
         }
 
-        //         client.user_update_r
-        // client.role_update_value(role_id, role_values)
+        self.users.try_update(|v| {
+            let Some(user) = v.iter_mut().find(|v| v.username == username) else {
+                return;
+            };
+            user.roles_ids = roles_ids;
+        });
+    }
+
+    pub fn get_user_role_names_tracked(&self, index: usize) -> String {
+        let roles_all = self.roles_all;
+        let users = self.users;
+        roles_all.with(|roles_all| users.with(|users| get_user_role_names(index, roles_all, users)))
+    }
+
+    pub fn get_user_role_names_untracked(&self, index: usize) -> String {
+        let roles_all = self.roles_all;
+        let users = self.users;
+        roles_all.with_untracked(|roles_all| {
+            users.with_untracked(|users| get_user_role_names(index, roles_all, users))
+        })
+    }
+}
+
+fn get_user_role_names(
+    user_index: usize,
+    roles_all: &[RoleRes],
+    users: &[UserSearchRes],
+) -> String {
+    let mut output = String::new();
+
+    let user_roles_ids = users
+        .get(user_index)
+        .map(|v| v.roles_ids.clone())
+        .unwrap_or_default();
+
+    let mut roles_ids_iter = user_roles_ids.clone().into_iter();
+
+    let role_id_to_name = |role_id: i64| {
+        roles_all
+            .iter()
+            .find(|role| role.id == role_id)
+            .map(|role| role.name.clone())
+    };
+
+    if let Some(role_name) = roles_ids_iter.next().and_then(role_id_to_name) {
+        output.push_str(role_name.as_str());
+    }
+
+    while let Some(role_name) = roles_ids_iter.next().and_then(role_id_to_name) {
+        output.push(',');
+        output.push_str(role_name.as_str());
+    }
+
+    output
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn test_get_user_role_names() {
+    init_log();
+
+    let server = catsquad_api::TestServer::new(0, "test_get_user_role_names").await;
+
+    let add_role = async |name: &str| {
+        server
+            .state
+            .db
+            .role_add(0, SessionTokenKind::Root, name, Vec::<String>::new())
+            .await
+    };
+
+    let _role_admin = add_role("admin").await.unwrap();
+    let _role_mod = add_role("mod").await.unwrap();
+    let _role_regular = add_role("regular").await.unwrap();
+
+    let pss = "3-4-3jefw-@3EFR";
+    let (_user1, token1) = server.user_add_full("hey", "hey@heyadora.com", pss).await;
+    server.state.set_time(1);
+    let (_user2, _token2) = server.user_add_full("hey2", "hey2@heyadora.com", pss).await;
+
+    let user_state = UsersState::new(server.client.clone());
+
+    server.admin("hey").await;
+    server.set_token(token1).await;
+
+    let roles_all = server.role_get_all().await.unwrap();
+
+    // assert success
+    {
+        user_state.get_rows().await;
+        let users = user_state.users.get_untracked();
+        let result = get_user_role_names(1, roles_all.as_slice(), users.as_slice());
+        assert_eq!(result, "admin");
+
+        user_state
+            .update_user_roles("hey2", "admin,mod,regular")
+            .await;
+
+        user_state.get_rows().await;
+        let users = user_state.users.get_untracked();
+        let result = get_user_role_names(0, roles_all.as_slice(), users.as_slice());
+        assert_eq!(result, "admin,mod,regular");
     }
 }
 
@@ -478,17 +618,25 @@ async fn test_user_state_remove_checked() {
 
         user_state.get_rows().await;
 
+        let cecked_users = user_state.checked_usernames.get_untracked();
         let users_in_state = user_state.users.get_untracked();
         let users_in_db = server.state.db.user_get_all().await.unwrap();
+        assert_eq!(cecked_users.len(), 0);
         assert_eq!(users_in_state.len(), 3);
         assert_eq!(users_in_db.len(), 3);
 
         user_state.add_checked_username("prime10");
         user_state.add_checked_username("prime20");
+
+        let cecked_users = user_state.checked_usernames.get_untracked();
+        assert_eq!(cecked_users.len(), 2);
+
         user_state.remove_users().await;
 
+        let cecked_users = user_state.checked_usernames.get_untracked();
         let users_in_state = user_state.users.get_untracked();
         let users_in_db = server.state.db.user_get_all().await.unwrap();
+        assert_eq!(cecked_users.len(), 0);
         assert_eq!(users_in_state.len(), 1);
         assert_eq!(users_in_state[0].username, "prime0");
         assert_eq!(users_in_db.len(), 1);

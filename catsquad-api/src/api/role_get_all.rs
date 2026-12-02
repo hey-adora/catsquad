@@ -41,7 +41,7 @@ pub async fn role_get_all(State(app): State<AppState>) -> impl IntoResponse {
     (status_code, Json(result))
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test_server"))]
 mod test_utils {
     use crate::TestServer;
     use catsquad_shared::{self as cs, RoleRes};

@@ -13,6 +13,7 @@ pub struct UserGetRes {
     // pub key: i64,
     pub username: String,
     pub state: UserState,
+    pub roles_ids: Vec<i64>,
     pub pfp_hash: i64,
     pub pfp_proccesed: bool,
     pub likes: u32,

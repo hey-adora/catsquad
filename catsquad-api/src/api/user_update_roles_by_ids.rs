@@ -1,74 +1,60 @@
 use crate::{auth::SessionTokenV2, state::AppState};
-use axum::{Form, Json, extract::State, http::StatusCode, response::IntoResponse};
+use axum::{
+    Form, Json,
+    extract::{Path, State},
+    http::StatusCode,
+    response::IntoResponse,
+};
+use catsquad_db::DbUserUpdateRolesByIdsErr;
+use catsquad_shared::{
+    UserUpdateRolesByIdsErr, UserUpdateRolesByIdsParams, UserUpdateRolesByIdsReq,
+};
 
-// fn from_db_user_update_state(value: DbUserUpdateState) -> UserUpdateStateRes {
-//     UserUpdateStateRes {
-//         username: value.username.clone(),
-//     }
-// }
+fn from_db_user_update_state_err(value: DbUserUpdateRolesByIdsErr) -> UserUpdateRolesByIdsErr {
+    match value {
+        DbUserUpdateRolesByIdsErr::DuplicateIds { roles_ids } => {
+            UserUpdateRolesByIdsErr::DuplicateIds { roles_ids }
+        }
+        DbUserUpdateRolesByIdsErr::UserNotFound { username } => {
+            UserUpdateRolesByIdsErr::UserNotFound { username }
+        }
+        DbUserUpdateRolesByIdsErr::RoleNotFound { roles_ids } => {
+            UserUpdateRolesByIdsErr::RoleNotFound { roles_ids }
+        }
+        DbUserUpdateRolesByIdsErr::Unauthorized(err) => UserUpdateRolesByIdsErr::Unauthorized(err),
+        DbUserUpdateRolesByIdsErr::Db(_) => UserUpdateRolesByIdsErr::InternalServer,
+    }
+}
 
-// fn from_db_user_update_state_err(value: DbUserUpdateStateErr) -> UserUpdateStateErr {
-//     match value {
-//         // DbUserUpdateStateErr::UserNotFound => UserUpdateStateErr::UserNotFound,
-//         DbUserUpdateStateErr::Unauthorized(err) => UserUpdateStateErr::Unauthorized(err),
-//         DbUserUpdateStateErr::Db(_) => UserUpdateStateErr::InternalServer,
-//     }
-// }
-
-// fn status_code(result: &Result<Vec<UserUpdateStateRes>, UserUpdateStateErr>) -> StatusCode {
-//     match result {
-//         Ok(_) => StatusCode::OK,
-//         Err(UserUpdateStateErr::Unauthorized(_)) => StatusCode::UNAUTHORIZED,
-//         // Err(UserUpdateStateErr::UserNotFound) => StatusCode::BAD_REQUEST,
-//         Err(UserUpdateStateErr::BadRequest(_)) => StatusCode::BAD_REQUEST,
-//         Err(UserUpdateStateErr::InternalServer) => StatusCode::INTERNAL_SERVER_ERROR,
-//     }
-// }
-
-// fn send_email_user_update_state(username: impl Display, new_state: impl Display) -> String {
-//     let body = format!(
-//         "your account \"{}\" state was changed to \"{}\"",
-//         username, new_state
-//     );
-//     debug!("EMAIL SENT {body}");
-//     body
-// }
+fn status_code(result: &Result<(), UserUpdateRolesByIdsErr>) -> StatusCode {
+    match result {
+        Ok(_) => StatusCode::OK,
+        Err(UserUpdateRolesByIdsErr::RoleNotFound { .. }) => StatusCode::NOT_FOUND,
+        Err(UserUpdateRolesByIdsErr::UserNotFound { .. }) => StatusCode::NOT_FOUND,
+        Err(UserUpdateRolesByIdsErr::Unauthorized(_)) => StatusCode::UNAUTHORIZED,
+        Err(UserUpdateRolesByIdsErr::DuplicateIds { .. }) => StatusCode::BAD_REQUEST,
+        Err(UserUpdateRolesByIdsErr::BadRequest(_)) => StatusCode::BAD_REQUEST,
+        Err(UserUpdateRolesByIdsErr::InternalServer) => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
 
 pub async fn user_update_roles_by_ids(
     auth_session_token: SessionTokenV2,
     State(app): State<AppState>,
-    Form(params): Form<UserUpdateStateReq>,
+    Path(params): Path<UserUpdateRolesByIdsParams>,
+    Form(req): Form<UserUpdateRolesByIdsReq>,
 ) -> impl IntoResponse {
     let time = app.get_time_micro();
-    let usernames = params.usernames;
-    let state = params.state;
+    let username = params.username;
+    let roles_ids = req.roles_ids;
 
-    let inner = async || -> Result<Vec<UserUpdateStateRes>, UserUpdateStateErr> {
-        let email_send_fn = {
-            let state = state.clone();
-            async move |data: DbUserUpdateState| {
-                let to_email = data.email.clone();
-                let username = data.username.clone();
-                send_email_user_update_state(username, state)
-            }
-        };
-
-        let users_data = app
-            .db
-            .user_update_state(
-                email_send_fn,
-                time,
-                auth_session_token.into(),
-                usernames,
-                state,
-            )
+    let inner = async || -> Result<(), UserUpdateRolesByIdsErr> {
+        app.db
+            .user_update_roles_by_ids(auth_session_token.into(), time, username, roles_ids)
             .await
-            .map_err(from_db_user_update_state_err)?
-            .into_iter()
-            .map(from_db_user_update_state)
-            .collect();
+            .map_err(from_db_user_update_state_err)?;
 
-        Ok(users_data)
+        Ok(())
     };
 
     let result = inner().await;
@@ -77,21 +63,22 @@ pub async fn user_update_roles_by_ids(
     (status_code, Json(result))
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test_server"))]
 mod test_utils {
     use crate::{TestServer, auth::create_auth_cookie_str};
     use axum::http::header;
-    use catsquad_shared::{self as cs, UserState, Uuid, uuid_to_str};
+    use catsquad_shared::{self as cs, Uuid, uuid_to_str};
+    use std::fmt::Display;
 
     impl TestServer {
-        pub async fn user_update_state(
+        pub async fn user_update_roles_by_ids(
             &self,
-            usernames: Vec<String>,
-            new_state: UserState,
+            username: impl Display,
+            roles_ids: Vec<i64>,
             session_token: Uuid,
-        ) -> Result<Vec<cs::UserUpdateStateRes>, cs::UserUpdateStateErr> {
+        ) -> Result<(), cs::UserUpdateRolesByIdsErr> {
             self.client
-                .user_update_state(usernames, new_state)
+                .user_update_roles_by_ids(username, roles_ids)
                 .header_add(
                     header::COOKIE,
                     create_auth_cookie_str(uuid_to_str(session_token)),
@@ -106,65 +93,87 @@ mod test_utils {
 
 #[cfg(test)]
 #[tokio::test]
-async fn test_api_user_update_state() {
-    use crate::promote_admin;
-    use catsquad_shared::UserState;
+async fn test_api_user_update_roles_by_ids() {
+    use catsquad_log::init_log;
+    use catsquad_shared::UUID_ZERO;
 
     init_log();
-    let server = crate::TestServer::new(0, "test_api_user_update_state").await;
+    let server = crate::TestServer::new(0, "test_api_user_update_roles_by_ids").await;
 
     let pss = "a1234567890111GG11$";
     let (_user1, token1) = server.user_add_full("hey", "hey@heyadora.com", pss).await;
     let (_user2, token2) = server.user_add_full("hey2", "hey2@heyadora.com", pss).await;
-    let (_user3, _token3) = server.user_add_full("hey3", "hey3@heyadora.com", pss).await;
 
-    // assert error unauthorized
+    // assert errors
     {
         let result = server
-            .user_update_state(vec!["hey2".to_string()], UserState::Suspended, token1)
+            .user_update_roles_by_ids("hey", vec![], UUID_ZERO)
             .await;
-        assert!(matches!(result, Err(UserUpdateStateErr::Unauthorized(_))));
+        assert!(matches!(
+            result,
+            Err(UserUpdateRolesByIdsErr::Unauthorized(_))
+        ));
+
+        let result = server.user_update_roles_by_ids("hey", vec![], token1).await;
+        assert!(matches!(
+            result,
+            Err(UserUpdateRolesByIdsErr::Unauthorized(_))
+        ));
+
+        server.admin("hey2").await;
 
         let result = server
-            .user_update_state(vec!["hey4".to_string()], UserState::Suspended, token1)
+            .user_update_roles_by_ids("hey", vec![1, 1], token2)
             .await;
-        assert!(matches!(result, Err(UserUpdateStateErr::Unauthorized(_))));
-    }
-
-    // assert not found
-    {
-        server.state.set_admin_username("hey").await;
-        promote_admin(server.state.clone()).await.unwrap();
+        assert!(matches!(
+            result,
+            Err(UserUpdateRolesByIdsErr::DuplicateIds { .. })
+        ));
 
         let result = server
-            .user_update_state(vec!["hey4".to_string()], UserState::Suspended, token1)
-            .await
-            .unwrap();
-        assert_eq!(result.len(), 0);
-    }
-
-    // assert error unauthorized
-    {
-        let result = server
-            .user_update_state(vec!["hey4".to_string()], UserState::Suspended, token2)
+            .user_update_roles_by_ids("hey", vec![0], token2)
             .await;
-        assert!(matches!(result, Err(UserUpdateStateErr::Unauthorized(_))));
+        assert!(matches!(
+            result,
+            Err(UserUpdateRolesByIdsErr::RoleNotFound { .. })
+        ));
+
+        let result = server
+            .user_update_roles_by_ids("hey99", vec![], token2)
+            .await;
+        assert!(matches!(
+            result,
+            Err(UserUpdateRolesByIdsErr::UserNotFound { .. })
+        ));
     }
 
     // assert success
     {
-        let mut result = server
-            .user_update_state(
-                vec!["hey2".to_string(), "hey3".to_string()],
-                UserState::Suspended,
-                token1,
-            )
-            .await
-            .unwrap();
+        let user = server.user_get_by_username("hey", UUID_ZERO).await.unwrap();
+        assert_eq!(user.roles_ids, vec![] as Vec<i64>);
 
-        result.sort();
-        assert_eq!(result.len(), 2);
-        assert_eq!(result[0].username, "hey2");
-        assert_eq!(result[1].username, "hey3");
+        let role_mod = server.role_add("mod", vec![], token2).await.unwrap();
+        let role_regular = server.role_add("regular", vec![], token2).await.unwrap();
+        let role_foo = server.role_add("foo", vec![], token2).await.unwrap();
+
+        let result = server
+            .user_update_roles_by_ids("hey", vec![role_mod.id], token2)
+            .await;
+        assert!(matches!(result, Ok(_)));
+
+        let user = server.user_get_by_username("hey", UUID_ZERO).await.unwrap();
+        assert_eq!(user.roles_ids, vec![role_mod.id] as Vec<i64>);
+
+        let result = server
+            .user_update_roles_by_ids("hey", vec![role_foo.id, role_regular.id], token2)
+            .await;
+        assert!(matches!(result, Ok(_)));
+
+        // assert that it maintains order
+        let user = server.user_get_by_username("hey", UUID_ZERO).await.unwrap();
+        assert_eq!(
+            user.roles_ids,
+            vec![role_foo.id, role_regular.id] as Vec<i64>
+        );
     }
 }

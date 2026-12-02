@@ -1,15 +1,20 @@
 use crate::{
-    auth::auth_optional_middleware, proccess_images::storage_file_path, promote_admin, server::app,
+    auth::{auth_optional_middleware, create_auth_cookie_str},
+    proccess_images::storage_file_path,
+    promote_admin,
+    server::app,
     state::AppState,
 };
 use axum::{
     extract::{ConnectInfo, State},
-    http::HeaderName,
+    http::{HeaderName, header},
     middleware,
 };
 use catsquad_client::{AxumTestSender, Client};
 use catsquad_db::{DbEmailSent, DbEmailSentReason};
-use catsquad_shared::{PostState, SessionTokenKind, UUID_ZERO, UserState, Uuid, i64_to_str};
+use catsquad_shared::{
+    PostState, SessionTokenKind, UUID_ZERO, UserState, Uuid, i64_to_str, uuid_to_str,
+};
 use std::{
     net::{Ipv4Addr, SocketAddr, SocketAddrV4},
     path::PathBuf,
@@ -193,5 +198,14 @@ impl TestServer {
     pub async fn admin(&self, username: impl Into<String>) {
         self.state.set_admin_username(username).await;
         promote_admin(self.state.clone()).await.unwrap();
+    }
+
+    pub async fn remove_token(&self) {
+        self.remove_header(header::COOKIE).await;
+    }
+    pub async fn set_token(&self, token: Uuid) {
+        self.remove_header(header::COOKIE).await;
+        self.inject_header(header::COOKIE, create_auth_cookie_str(uuid_to_str(token)))
+            .await;
     }
 }

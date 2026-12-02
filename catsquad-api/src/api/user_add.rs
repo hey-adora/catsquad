@@ -236,11 +236,11 @@ mod test_utils {
         }
         pub async fn user_add_full(
             &self,
-            user: impl Into<String>,
+            username: impl Into<String>,
             email: impl Into<String>,
             password: impl Into<String>,
         ) -> (DbUserGet, Uuid) {
-            let username = user.into();
+            let username = username.into();
             let email = email.into();
             let password = password.into();
             let _invite = self
