@@ -2,7 +2,8 @@ use crate::{Db, DbUserGetBySessionAndRolesErr, DbUserGetBySessionAndRolesSimpleE
 use catsquad_log::prelude::*;
 use catsquad_shared::{
     ROLE_VALUE_PERMISSION_ROLE_ADD, ROLE_VALUE_PERMISSION_ROLE_ORD,
-    ROLE_VALUE_PERMISSION_ROLE_REMOVE, SessionTokenKind,
+    ROLE_VALUE_PERMISSION_ROLE_REMOVE, ROLE_VALUE_PERMISSION_ROLE_UPDATE_VALUE, RoleValue,
+    SessionTokenKind,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -57,9 +58,10 @@ impl Db {
                 &mut *tx,
                 auth_session_token,
                 &[
-                    ROLE_VALUE_PERMISSION_ROLE_ADD,
-                    ROLE_VALUE_PERMISSION_ROLE_REMOVE,
-                    ROLE_VALUE_PERMISSION_ROLE_ORD,
+                    RoleValue::PermissionRoleAdd,
+                    RoleValue::PermissionRoleRemove,
+                    RoleValue::PermissionRoleOrd,
+                    RoleValue::PermissionRoleUpdateValue,
                 ],
             )
             .await

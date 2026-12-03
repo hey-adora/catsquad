@@ -1,7 +1,9 @@
 use crate::{
     ModalConfirm, Nav, PageState, hook::Spawner, page::create_client, page_state::CurrentRoute,
 };
-use catsquad_shared::{link_relative_admin, link_relative_admin_roles, link_relative_admin_users};
+use catsquad_shared::{
+    RoleValue, link_relative_admin, link_relative_admin_roles, link_relative_admin_users,
+};
 use catsquad_web_utils::turnary::Turnary;
 use leptos::prelude::*;
 
@@ -32,6 +34,39 @@ pub fn Admin() -> impl IntoView {
 
     let current_route = page.current_route(location);
 
+    let has_perms_user_tab = move || page.acc_contains_perms(&[RoleValue::PermissionUserSearch]);
+    let has_perms_roles_tab = move || {
+        page.acc_contains_perms(&[
+            RoleValue::PermissionRoleAdd,
+            RoleValue::PermissionRoleRemove,
+            RoleValue::PermissionRoleOrd,
+            RoleValue::PermissionRoleUpdateValue,
+        ])
+    };
+    let missing_perms_user_tab = move || !has_perms_user_tab();
+    let missing_perms_roles_tab = move || !has_perms_roles_tab();
+
+    let view_required_perms_for_user_tab = move || {
+        format!(
+            "required perms {:?}, user perms {:?}",
+            [RoleValue::PermissionUserSearch],
+            page.acc_perms.get()
+        )
+    };
+
+    let view_required_perms_for_roles_tab = move || {
+        format!(
+            "required perms {:?}, user perms {:?}",
+            [
+                RoleValue::PermissionRoleAdd,
+                RoleValue::PermissionRoleRemove,
+                RoleValue::PermissionRoleOrd,
+                RoleValue::PermissionRoleUpdateValue,
+            ],
+            page.acc_perms.get()
+        )
+    };
+
     let when_tab_none = move || match current_route.get() {
         CurrentRoute::Admin => true,
         _ => false,
@@ -47,32 +82,6 @@ pub fn Admin() -> impl IntoView {
         _ => false,
     };
 
-    let class_side = "rounded-lg self-center text-[1.2rem] px-4 py-2 font-bold ";
-
-    let class_side_none = move || {
-        format!(
-            "{} {}",
-            class_side,
-            when_tab_none().either("bg-base05 text-base01", "bg-base02")
-        )
-    };
-
-    let class_side_user = move || {
-        format!(
-            "{} {}",
-            class_side,
-            when_tab_users().either("bg-base05 text-base01", "bg-base02")
-        )
-    };
-
-    let class_side_roles = move || {
-        format!(
-            "{} {}",
-            class_side,
-            when_tab_roles().either("bg-base05 text-base01", "bg-base02")
-        )
-    };
-
     view! {
         <main class="">
             <Nav/>
@@ -80,24 +89,64 @@ pub fn Admin() -> impl IntoView {
             <div class="px-4 gap-4 grid grid-cols-[auto_1fr]">
 
                 <div class="bg-base01 flex flex-col gap-4 px-2 py-3 bg-base01 rounded-lg">
-                    <a href=link_relative_admin class=class_side_none >"*"</a>
-                    <a href=link_relative_admin_users class=class_side_user >"U"</a>
-                    <a href=link_relative_admin_roles class=class_side_roles >"R"</a>
+                    <SidebarLink is_active=when_tab_none disabled=false href=link_relative_admin>"*"</SidebarLink>
+                    <SidebarLink is_active=when_tab_users disabled=missing_perms_user_tab href=link_relative_admin_users>"U"</SidebarLink>
+                    <SidebarLink is_active=when_tab_roles disabled=missing_perms_roles_tab href=link_relative_admin_roles>"R"</SidebarLink>
                 </div>
 
                 <Show when=when_tab_none>
-                    "admin"
-                </Show>
-
-                <Show when=when_tab_roles>
-                    <RolesTable spawner roles_state />
+                    "admin controls - work in progress"
                 </Show>
 
                 <Show when=when_tab_users>
-                    <UsersTable spawner users_state />
+                    <Show when=has_perms_user_tab fallback=move || view!{<p>{view_required_perms_for_user_tab}</p>}>
+                        <UsersTable spawner users_state />
+                    </Show>
+                </Show>
+
+                <Show when=when_tab_roles>
+                    <Show when=has_perms_roles_tab fallback=move || view!{<p>{view_required_perms_for_roles_tab}</p>}>
+                        <RolesTable spawner roles_state />
+                    </Show>
                 </Show>
 
             </div>
         </main>
+    }
+}
+
+#[component]
+pub fn SidebarLink(
+    #[prop(into)] href: Signal<String>,
+    #[prop(into)] is_active: Signal<bool>,
+    #[prop(into)] disabled: Signal<bool>,
+    children: ChildrenFn,
+) -> impl IntoView {
+    let is_disabled = move || disabled.get();
+    let is_enabled = move || !is_disabled();
+
+    let class_side = "rounded-lg self-center text-[1.2rem] px-4 py-2 font-bold ";
+    let class_side = move || {
+        format!(
+            "{} {}",
+            class_side,
+            if is_enabled() {
+                is_active.get().either("bg-base05 text-base01", "bg-base02")
+            } else {
+                "bg-base03 text-base01"
+            }
+        )
+    };
+
+    let href = move || {
+        if is_enabled() {
+            href.get()
+        } else {
+            "".to_string()
+        }
+    };
+
+    view! {
+        <a href=href class=class_side >{children()}</a>
     }
 }
