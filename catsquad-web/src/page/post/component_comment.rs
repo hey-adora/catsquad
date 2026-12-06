@@ -4,18 +4,16 @@ use crate::hook::Spawner;
 use crate::page::create_client;
 use crate::page::post::comments_api::{CommentKind, CommentsApi};
 use crate::page::post::component_edit_btn::EditSaveCancel;
-use crate::{Btn, Errs, PageState, Pfp, SVGArrowDown, SVGTrash, SVGTriangle, hook::EventListener};
+use crate::{Btn, PageState, Pfp, SVGArrowDown, SVGTrash, SVGTriangle};
 use catsquad_log::prelude::*;
 use catsquad_shared::{CommentRes, link_relative_profile_gallery};
 use catsquad_web_utils::time::{micro_to_str, time_now_micro};
 use catsquad_web_utils::timeout::set_timeout_fn;
-use leptos::ev;
 use leptos::html;
 use leptos::prelude::*;
 use std::time::Duration;
 use web_sys::{
-    HtmlDivElement, HtmlPreElement, HtmlTextAreaElement, MouseEvent, ScrollBehavior,
-    ScrollIntoViewOptions, ScrollLogicalPosition,
+    HtmlTextAreaElement, MouseEvent, ScrollBehavior, ScrollIntoViewOptions, ScrollLogicalPosition,
 };
 
 #[component]
@@ -33,29 +31,13 @@ pub fn Comment(
     let comment_container_ref = NodeRef::<html::Div>::new();
     let comment_edit_ref = NodeRef::<html::Textarea>::new();
     let comment_input_ref = NodeRef::<html::Textarea>::new();
-    let flatten = current_depth >= max_depth;
     let reply_render_comments = current_depth <= max_depth;
-    // let reply_btn_shown = RwSignal::new(false);
     let replies_shown = RwSignal::new(false);
-    // let edit_enabled = RwSignal::new(false);
-    // let api = ApiWeb::new();
     let comment_key = comment.id.clone();
     let is_owned_fn = {
         let user_username = comment.user_username.clone();
         move || global_state.acc_username() == user_username
     };
-
-    // let comment_edit_event = EventListener::new(ev::change, |_, a| {
-    //     trace!("omg is it working edit magic");
-
-    //     //
-    // });
-    // Effect::new(move || {
-    //     let Some(elm) = comment_edit_ref.get() else {
-    //         return;
-    //     };
-    //     comment_edit_event.add(elm);
-    // });
 
     let spawner = Spawner::new();
     let kind = if current_depth < max_depth {
@@ -97,12 +79,14 @@ pub fn Comment(
             input_elm.set_value("");
         });
     };
+
     let delete_comment = move |_| {
         spawner.spawn(async move {
             let client = create_client();
             comments_manual.delete(&client).await;
         });
     };
+
     let fetch_comments = move || {
         spawner.spawn(async move {
             let time = time_now_micro();
@@ -110,6 +94,7 @@ pub fn Comment(
             comments_manual.fetch(time, &client).await;
         });
     };
+
     let toggle_btn = move |_| {
         comments_manual.show_editor.update(|v| *v = !*v);
         let show = comments_manual.show_editor.get_untracked();
@@ -123,15 +108,16 @@ pub fn Comment(
             comments_manual.fetch(time, &client).await;
         });
     };
+
     let toggle_replies = move |_| {
-        trace!("KILL ME YOU FUCK");
         replies_shown.update(|v| *v = !*v);
+
         let show = replies_shown.get_untracked();
-        trace!("KILL ME YOU FUCK 2 {show}");
+
         if !show {
             return;
         }
-        trace!("KILL ME YOU FUCK 3 {show}");
+
         spawner.spawn(async move {
             let time = time_now_micro();
             let client = create_client();
@@ -172,14 +158,11 @@ pub fn Comment(
         if !is_bubble {
             break 'f None;
         }
-        // let last = comment.parent_key.last().cloned();
         let Some(last) = comment.parent_id.last() else {
             break 'f None;
         };
         parent_items.with_untracked(|v| v.iter().find(|v| v.id == *last).cloned())
     };
-
-    // let bubble_text = ;
 
     let on_bubble_click = {
         let bubble = bubble.clone();
@@ -198,8 +181,7 @@ pub fn Comment(
             let anim = "animate-[glow_1s_linear]";
             let classes = elm.class_list();
             let _ = classes.add_1(anim);
-            // elm.set_class_name(anim);
-            // set_timeout(cb, duration);
+
             let result = set_timeout_fn(
                 move || {
                     let _ = classes.remove_1(anim);
@@ -214,8 +196,6 @@ pub fn Comment(
     let on_bubble_click_fn = move |_: MouseEvent| {
         (on_bubble_click.clone())();
     };
-
-    // micro_to_str(ns)
 
     let click_comment_edit = move || {
         comments_manual.edit_mode.set(true);
@@ -236,30 +216,8 @@ pub fn Comment(
 
     let click_comment_cancel = move || {
         comments_manual.edit_mode.set(false);
-
-        // let Some(elm) = comment_edit_ref.get_untracked() as Option<HtmlTextAreaElement> else {
-        //     return;
-        // };
-
-        // let txt = comments_manual.text.get_untracked();
-
-        // elm.set_text_content(Some(&txt));
-
-        // comments_manual.err_update.update(|v| v.clear());
-        // comments_manual.edit_mode.set(false);
     };
 
-    // let when_is_owner = move || page.acc_username() == post_api.author_username.get();
-    // let comment_container_class = {
-    //     let is_owned_fn = is_owned_fn.clone();
-    //     move || {
-    //         format!(
-    //             " rounded flex flex-col {}",
-    //             if is_owned_fn() { "" } else { "" }
-    //         )
-    //     }
-    // };
-    // let style_max_width = format!("calc(100% - {:.2}rem)", parent_depth as f32 * 0.); style:max-width=style_max_width
     let comment_bar_class = {
         let is_owned_fn = is_owned_fn.clone();
         move || {
@@ -277,7 +235,7 @@ pub fn Comment(
     let comment_text = move || comments_manual.text.get();
     let comment_user_username = move || comments_manual.user_username.get();
     let comment_user_pfp_hash = move || comments_manual.user_pfp_hash.get();
-    let comment_user_pfp_proccesed = move || comments_manual.user_pfp_proccesed.get();
+    let comment_user_pfp_proccesed = move || comments_manual.user_pfp_state.get().is_active();
 
     let modal_text = move || format!("\"{}\"", comment_text());
     let when_edit_mode = move || comments_manual.edit_mode.get();
@@ -289,10 +247,6 @@ pub fn Comment(
             micro_to_str(global_state.get_time().saturating_sub(comment.created_at))
         )
     };
-
-    // let author_link = move || post_api.author_link.get();
-
-    // let when_edit
 
     view! {
         <div class=" flex flex-col "  >

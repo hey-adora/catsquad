@@ -1,5 +1,6 @@
 use catsquad_client::{Client, Response, SchrodingersImage, Sender};
 use catsquad_log::prelude::*;
+use catsquad_shared::FileImageState;
 use leptos::prelude::*;
 use std::fmt::Debug;
 
@@ -10,7 +11,7 @@ where
 {
     pub err_general: RwSignal<String>,
     pub pfp_hash: RwSignal<i64>,
-    pub pfp_proccesed_status: RwSignal<bool>,
+    pub pfp_state: RwSignal<FileImageState>,
     pub client: StoredValue<Client<TSender>, LocalStorage>,
 }
 
@@ -23,7 +24,7 @@ where
         Self {
             err_general: self.err_general.clone(),
             pfp_hash: self.pfp_hash.clone(),
-            pfp_proccesed_status: self.pfp_proccesed_status.clone(),
+            pfp_state: self.pfp_state.clone(),
             client: self.client.clone(),
         }
     }
@@ -45,7 +46,7 @@ where
         Self {
             err_general: RwSignal::new(String::new()),
             pfp_hash: RwSignal::new(0),
-            pfp_proccesed_status: RwSignal::new(false),
+            pfp_state: RwSignal::new(FileImageState::default()),
             client: StoredValue::new_local(client),
         }
     }
@@ -53,35 +54,35 @@ where
     pub fn new_with_state(
         client: Client<TSender>,
         pfp_hash: RwSignal<i64>,
-        pfp_proccesed_status: RwSignal<bool>,
+        pfp_state: RwSignal<FileImageState>,
     ) -> Self {
         Self {
             err_general: RwSignal::new(String::new()),
             pfp_hash: pfp_hash,
-            pfp_proccesed_status: pfp_proccesed_status,
+            pfp_state,
             client: StoredValue::new_local(client),
         }
     }
 
-    pub fn is_pfp_proccesed(&self) -> bool {
+    pub fn is_pfp_active(&self) -> bool {
         let hash = self.pfp_hash.get_untracked();
-        let is_proccesed = self.pfp_proccesed_status.get_untracked();
-        is_proccesed || hash == 0
+        let is_active = self.pfp_state.get_untracked().is_active();
+        is_active || hash == 0
     }
 
-    pub async fn update_pfp_proccesed_status(&self) {
+    pub async fn update_pfp_state(&self) {
         let client = self.client.get_value();
         let hash = self.pfp_hash.get_untracked();
 
         self.err_general.try_update(|v| v.clear());
 
-        if self.is_pfp_proccesed() {
+        if self.is_pfp_active() {
             warn!("pfp is already updated");
             return;
         }
 
         let result = client
-            .file_image_status_get_by_hash(hash)
+            .file_image_state_get_by_hash(hash)
             .send()
             .await
             .into_json()
@@ -89,7 +90,7 @@ where
 
         match result {
             Ok(v) => {
-                self.pfp_proccesed_status.set(v.is_proccesed);
+                self.pfp_state.set(v.state);
             }
             Err(err) => {
                 error!("pfp update internal server err {err}");
@@ -118,7 +119,7 @@ where
         match result {
             Ok(v) => {
                 self.pfp_hash.try_set(v.hash);
-                self.pfp_proccesed_status.try_set(v.proccesed);
+                self.pfp_state.try_set(v.state);
             }
             Err(err) => {
                 error!("pfp update internal server err {err}");
@@ -133,7 +134,10 @@ where
 #[cfg(test)]
 #[tokio::test]
 async fn test_user_pfp_state() {
-    use catsquad_api::{auth::create_auth_cookie_str, proccess_images::proccess_images_all};
+    use catsquad_api::{
+        auth::create_auth_cookie_str, process_images::proccess_images_all,
+        scan_images::scan_images_all,
+    };
     use catsquad_shared::{FILE_IMAGE_THUMBNAIL_SIZE, uuid_to_str};
     use http::header;
 
@@ -161,26 +165,50 @@ async fn test_user_pfp_state() {
     let pfp_state = UserPfpState::new(server.client.clone());
 
     assert_eq!(pfp_state.pfp_hash.get_untracked(), 0);
-    assert_eq!(pfp_state.pfp_proccesed_status.get_untracked(), false);
+    assert_eq!(
+        pfp_state.pfp_state.get_untracked(),
+        FileImageState::default()
+    );
 
     pfp_state
         .update_pfp(input1_img.saved_path.to_str().unwrap())
         .await;
 
     assert_eq!(pfp_state.pfp_hash.get_untracked(), input1_img.hash);
-    assert_eq!(pfp_state.pfp_proccesed_status.get_untracked(), false);
+    assert_eq!(
+        pfp_state.pfp_state.get_untracked(),
+        FileImageState::default()
+    );
 
-    pfp_state.update_pfp_proccesed_status().await;
-
-    assert_eq!(pfp_state.pfp_hash.get_untracked(), input1_img.hash);
-    assert_eq!(pfp_state.pfp_proccesed_status.get_untracked(), false);
-
-    proccess_images_all(0, server.state.db, storage_path, FILE_IMAGE_THUMBNAIL_SIZE)
-        .await
-        .unwrap();
-
-    pfp_state.update_pfp_proccesed_status().await;
+    pfp_state.update_pfp_state().await;
 
     assert_eq!(pfp_state.pfp_hash.get_untracked(), input1_img.hash);
-    assert_eq!(pfp_state.pfp_proccesed_status.get_untracked(), true);
+    assert_eq!(
+        pfp_state.pfp_state.get_untracked(),
+        FileImageState::default()
+    );
+
+    proccess_images_all(
+        0,
+        server.state.db.clone(),
+        storage_path,
+        FILE_IMAGE_THUMBNAIL_SIZE,
+    )
+    .await
+    .unwrap();
+
+    pfp_state.update_pfp_state().await;
+
+    assert_eq!(pfp_state.pfp_hash.get_untracked(), input1_img.hash);
+    assert_eq!(
+        pfp_state.pfp_state.get_untracked(),
+        FileImageState::Scanning
+    );
+
+    scan_images_all(0, server.state.db.clone()).await.unwrap();
+
+    pfp_state.update_pfp_state().await;
+
+    assert_eq!(pfp_state.pfp_hash.get_untracked(), input1_img.hash);
+    assert_eq!(pfp_state.pfp_state.get_untracked(), FileImageState::Active);
 }

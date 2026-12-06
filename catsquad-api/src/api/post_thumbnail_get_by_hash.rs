@@ -51,7 +51,8 @@ mod test_utils {
 #[tokio::test]
 async fn test_api_post_thumbnail_bytes_by_hash() {
     use crate::promote_admin;
-    use crate::{get_file_hash_for_testing_by_path, proccess_images::proccess_images_all};
+    use crate::scan_images::scan_images_all;
+    use crate::{get_file_hash_for_testing_by_path, process_images::proccess_images_all};
     use catsquad_log::prelude::*;
     use catsquad_shared::UUID_ZERO;
     use catsquad_shared::{PostImageBytesGetByHashErr, PostState};
@@ -123,6 +124,8 @@ async fn test_api_post_thumbnail_bytes_by_hash() {
         )
         .await
         .unwrap();
+
+        scan_images_all(0, server.state.db.clone()).await.unwrap();
 
         let result = server
             .post_thumbnail_bytes_get_by_hash(post1.id, file_hash, session_key1)

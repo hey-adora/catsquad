@@ -8,7 +8,7 @@ pub fn from_db_comment(value: DbComment) -> CommentRes {
         id: value.id,
         user_username: value.user_username,
         user_pfp_hash: value.user_pfp_hash,
-        user_pfp_proccesed: value.user_pfp_proccesed,
+        user_pfp_state: value.user_pfp_state,
         post_id: value.post_id,
         parent_id: value.parents,
         replies_count: value.replies_count,

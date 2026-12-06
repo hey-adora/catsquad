@@ -337,6 +337,7 @@ async fn test_user_update_roles_by_ids() {
                     RoleValue::PermissionRoleAdd,
                     RoleValue::PermissionRoleOrd,
                     RoleValue::PermissionRoleRemove,
+                    RoleValue::PermissionRoleUpdateValue,
                 ],
             )
             .await

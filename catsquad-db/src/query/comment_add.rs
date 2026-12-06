@@ -1,6 +1,6 @@
 use crate::{Db, DbAuthErr, XTimestamp};
 use catsquad_log::prelude::*;
-use catsquad_shared::PostState;
+use catsquad_shared::{FileImageState, PostState};
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct DbComment {
@@ -12,8 +12,9 @@ pub struct DbComment {
     pub user_username: String,
     #[sqlx(rename = "comment_user_pfp_hash")]
     pub user_pfp_hash: i64,
-    #[sqlx(rename = "comment_user_pfp_proccesed")]
-    pub user_pfp_proccesed: bool,
+    #[sqlx(rename = "comment_user_pfp_state")]
+    #[sqlx(try_from = "String")]
+    pub user_pfp_state: FileImageState,
     #[sqlx(rename = "comment_post_id")]
     pub post_id: i64,
     #[sqlx(rename = "comment_replies_count")]
@@ -239,12 +240,12 @@ impl Db {
 
             (comment_id, comment_user_id)
         };
-        // comment_user_pfp_proccesed
+
         // get user
         let query = "
                 SELECT
                     user_pfp_image_hash,
-                    coalesce(image_processed, false) as user_pfp_image_proccesed
+                    coalesce(image_state, $2) as user_pfp_image_state
                 FROM users
                 LEFT JOIN files_images ON user_pfp_image_hash=image_hash
                 WHERE user_username = $1
@@ -252,18 +253,22 @@ impl Db {
 
         let result = sqlx::query_as(query)
             .bind(&user_username)
+            .bind(FileImageState::default().as_str())
             .fetch_one(&mut *tx)
             .await;
 
         debug!("query: {query}\n$1={user_username}\nresult: {result:#?}");
 
-        let (pfp_hash, pfp_proccesed): (i64, bool) = match result {
+        let (pfp_hash, pfp_state): (i64, String) = match result {
             Ok(v) => v,
             Err(err) => {
                 error!("unexpected db error {err}");
                 return Err(DbCommentAddErr::Db(err));
             }
         };
+        let pfp_state = FileImageState::try_from(pfp_state)
+            .inspect_err(|err| error!("comment_add pfp_state {err}"))
+            .map_err(|_| DbCommentAddErr::InternalServerErr)?;
 
         tx.commit()
             .await
@@ -274,7 +279,7 @@ impl Db {
             user_id: comment_user_id,
             user_username,
             user_pfp_hash: pfp_hash,
-            user_pfp_proccesed: pfp_proccesed,
+            user_pfp_state: pfp_state,
             parent_id,
             post_id,
             replies_count: 0,
@@ -294,6 +299,7 @@ async fn test_comment_add() {
     // TODO check un-authorized errors
 
     use crate::user_add_for_testing;
+    use catsquad_shared::FileImageState;
 
     init_log();
     let db = Db::test_db(0, "test_comment_add").await;
@@ -344,7 +350,9 @@ async fn test_comment_add() {
             .await
             .unwrap();
 
-        db.file_image_update_proccsed(0, 666).await.unwrap();
+        db.file_image_update_state(0, 666, FileImageState::Active)
+            .await
+            .unwrap();
 
         let comment3 = db
             .comment_add(
@@ -360,18 +368,18 @@ async fn test_comment_add() {
         let comments = db.comment_get_all().await.unwrap();
 
         assert_eq!(comment1.user_pfp_hash, 0);
-        assert_eq!(comment1.user_pfp_proccesed, false);
+        assert_eq!(comment1.user_pfp_state, FileImageState::default());
 
         assert_eq!(comment2.user_pfp_hash, 666);
-        assert_eq!(comment2.user_pfp_proccesed, false);
+        assert_eq!(comment2.user_pfp_state, FileImageState::default());
 
         assert_eq!(comment3.user_pfp_hash, 666);
-        assert_eq!(comment3.user_pfp_proccesed, true);
+        assert_eq!(comment3.user_pfp_state, FileImageState::Active);
 
         assert_eq!(comments.len(), 3);
         assert_eq!(comments[0].parents.len(), 2);
         assert_eq!(comments[0].user_pfp_hash, 666);
-        assert_eq!(comments[0].user_pfp_proccesed, true);
+        assert_eq!(comments[0].user_pfp_state, FileImageState::Active);
         assert_eq!(comments[0].parent_id, Some(comment2.id));
         assert_eq!(comments[0].parents[0], comment1.id);
         assert_eq!(comments[0].parents[1], comment2.id);

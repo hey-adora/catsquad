@@ -8,7 +8,7 @@ pub fn Pfp(
     #[prop(optional, into)] hash: Signal<i64>,
     #[prop(optional, into)] no_link: Signal<bool>,
     #[prop(optional, into)] is_loading: Signal<bool>,
-    #[prop(default = true.into(), into)] proccesed: Signal<bool>,
+    #[prop(default = true.into(), into)] proccesed: Signal<bool>, // TODO change this to FileImageState
 ) -> impl IntoView {
     let link_img = move || {
         let hash = hash.get();

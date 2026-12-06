@@ -4,8 +4,8 @@ use crate::{
 };
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    Order, PostState, ROLE_VALUE_PERMISSION_SEE_HIDDEN, RoleValue, SessionTokenKind, TimeRange,
-    UserState, contains_perms_or_is_root,
+    FileImageState, Order, PostState, RoleValue, SessionTokenKind, TimeRange, UserState,
+    contains_perms_or_is_root,
 };
 use sqlx::AssertSqlSafe;
 
@@ -21,8 +21,9 @@ pub struct DbPostSearch {
     pub user_state: String,
     #[sqlx(rename = "post_user_pfp_hash")]
     pub user_pfp_hash: i64,
-    #[sqlx(rename = "post_user_pfp_proccesed")]
-    pub user_pfp_proccesed: bool,
+    #[sqlx(rename = "post_user_pfp_state")]
+    #[sqlx(try_from = "String")]
+    pub user_pfp_state: FileImageState,
     #[sqlx(rename = "post_state")]
     pub state: String, // TODO optimize to be enum
     #[sqlx(rename = "post_title")]
@@ -270,7 +271,6 @@ impl Db {
             String::new()
         };
 
-        // post_user_pfp_proccesed
         let query_str = format!(
             "
             SELECT
@@ -279,7 +279,7 @@ impl Db {
                 post_user.user_username as post_user_username,
                 post_user.user_state as post_user_state,
                 post_user.user_pfp_image_hash as post_user_pfp_hash,
-                coalesce(f2.image_processed, false) as post_user_pfp_proccesed,
+                coalesce(f2.image_state, $11) as post_user_pfp_state,
                 post_state,
                 post_title,
                 post_description,
@@ -327,7 +327,8 @@ impl Db {
             .bind(&user_username)
             .bind(&followed_by_username)
             .bind(UserState::Active.as_str())
-            .bind(PostState::Active.as_str());
+            .bind(PostState::Active.as_str())
+            .bind(FileImageState::default().as_str());
 
         let result = builder.fetch_all(&mut *tx).await;
 
@@ -370,7 +371,8 @@ impl Db {
 #[tokio::test]
 async fn test_post_search() {
     use crate::{DbUser, user_add_with_roles};
-    use catsquad_shared::UUID_ZERO;
+    use catsquad_shared::FileImageState;
+    use catsquad_shared::ROLE_VALUE_PERMISSION_SEE_HIDDEN;
 
     init_log();
 
@@ -589,7 +591,7 @@ async fn test_post_search() {
     assert_eq!(&result[0].title, "3");
     assert_eq!(result[0].liked, true);
     assert_eq!(result[0].user_pfp_hash, 0);
-    assert_eq!(result[0].user_pfp_proccesed, false);
+    assert_eq!(result[0].user_pfp_state, FileImageState::default());
 
     db.user_update_pfp(0, "hey", async move |_, _| (), 10, 666, "webp", 10, 12)
         .await
@@ -613,9 +615,11 @@ async fn test_post_search() {
     assert_eq!(&result[0].title, "3");
     assert_eq!(result[0].liked, false);
     assert_eq!(result[0].user_pfp_hash, 666);
-    assert_eq!(result[0].user_pfp_proccesed, false);
+    assert_eq!(result[0].user_pfp_state, FileImageState::default());
 
-    db.file_image_update_proccsed(0, 666).await.unwrap();
+    db.file_image_update_state(0, 666, FileImageState::Active)
+        .await
+        .unwrap();
 
     let result = db
         .post_search(
@@ -635,7 +639,7 @@ async fn test_post_search() {
     assert_eq!(&result[0].title, "1");
     assert_eq!(result[0].liked, false);
     assert_eq!(result[0].user_pfp_hash, 666);
-    assert_eq!(result[0].user_pfp_proccesed, true);
+    assert_eq!(result[0].user_pfp_state, FileImageState::Active);
     assert_eq!(&result[1].title, "2");
     assert_eq!(result[1].liked, false);
     assert_eq!(&result[2].title, "3");

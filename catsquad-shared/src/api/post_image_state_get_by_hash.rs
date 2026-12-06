@@ -1,24 +1,26 @@
-pub const LINK_API_POST_FILE_STATUS_GET_BY_HASH: &str = "/api/file/{file_hash}/status";
+use crate::FileImageState;
+
+pub const LINK_API_POST_FILE_STATE_GET_BY_HASH: &str = "/api/file/{file_hash}/state";
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
-pub struct FileImageGetStatusByHashRes {
-    pub is_proccesed: bool,
+pub struct FileImageGetStateByHashRes {
+    pub state: FileImageState,
 }
 
 #[derive(Clone, serde::Deserialize, serde::Serialize)]
-pub struct FileImageGetStatusByHashParams {
+pub struct FileImageGetStateByHashParams {
     // pub post_id: i64,
     pub file_hash: i64,
 }
 
-pub fn link_relative_file_image_get_file_status_by_hash(file_hash: i64) -> String {
-    format!("/api/file/{}/status", file_hash)
+pub fn link_relative_file_image_get_file_state_by_hash(file_hash: i64) -> String {
+    format!("/api/file/{}/state", file_hash)
 }
 
 #[derive(
     Default, Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, thiserror::Error,
 )]
-pub enum FileImageStatusGetByHashErr {
+pub enum FileImageStateGetByHashErr {
     #[error("post file not found")]
     FileNotFound,
 

@@ -20,7 +20,7 @@ pub fn from_db_post_search(value: DbPostSearch) -> PostSearchRes {
         id: value.id,
         user_username: value.user_username,
         pfp_hash: value.user_pfp_hash,
-        pfp_proccesed: value.user_pfp_proccesed,
+        pfp_state: value.user_pfp_state,
         user_state: UserState::try_from(value.user_state)
             .inspect_err(|err| error!("{err}"))
             .unwrap_or(UserState::Active),

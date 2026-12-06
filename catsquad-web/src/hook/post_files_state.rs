@@ -1,18 +1,17 @@
-use anyhow::anyhow;
+#[cfg(test)]
+use catsquad_api::{process_images::proccess_images_all, scan_images::scan_images_all};
 use catsquad_client::{Client, Response, SchrodingersImage, Sender};
 use catsquad_log::prelude::*;
 #[cfg(test)]
 use catsquad_shared::PostRes;
-use catsquad_shared::{FileImage, i64_to_str, str_to_i64};
+use catsquad_shared::{FileImage, FileImageState, i64_to_str, str_to_i64};
 use leptos::prelude::*;
 use std::fmt::{Debug, Display};
-// TODO add test for REMOVE when error
 
-use crate::page::create_client;
+// TODO add test for REMOVE when error
 
 #[derive(Clone, Copy)]
 pub struct PostImagesState {
-    // pub err_general: RwSignal<String>,
     pub post_id: Signal<i64>,
     pub images: RwSignal<Vec<ArcRwSignal<ParsedPostImage>>>,
 }
@@ -28,7 +27,7 @@ pub struct ParsedPostImage {
     pub uploaded_bytes: u64, // TODO maybe change to u32, as its stored in db
     pub uploaded_percentage: u64,
     pub upload_speed_bytes_a_second: u64,
-    pub state: ParsedPostImageState,
+    pub state: WebFileImageState,
     pub err: String,
 }
 
@@ -39,7 +38,6 @@ pub struct PostImageId(pub i64);
 
 impl PostImageId {
     pub fn new(hash: i64) -> Self {
-        // Self(format!("img_{}", i64_to_str(hash)))
         Self(hash)
     }
 
@@ -80,12 +78,6 @@ where
     }
 }
 
-// impl From<String> for PostImageId {
-//     fn from(value: String) -> Self {
-//         From::<&str>::from(&value)
-//     }
-// }
-
 impl Display for PostImageId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let output = format!("{}{}", POST_IMGAGE_ID_PREFIX, i64_to_str(self.0));
@@ -118,22 +110,32 @@ impl From<i64> for ParsedPostImage {
             uploaded_bytes: 0,
             upload_speed_bytes_a_second: 0,
             uploaded_percentage: 0,
-            state: ParsedPostImageState::Queue,
+            state: WebFileImageState::Queue,
             err: String::new(),
         }
     }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ParsedPostImageState {
+pub enum WebFileImageState {
     Queue,
     Uploading,
     Processing,
-    // Idling,
-    // Checking,
-    Completed,
+    Scanning,
+    Active,
     Error,
     Removing,
+}
+
+impl From<FileImageState> for WebFileImageState {
+    fn from(value: FileImageState) -> Self {
+        match value {
+            FileImageState::Process => Self::Processing,
+            FileImageState::Active => Self::Active,
+            FileImageState::Scanning => Self::Scanning,
+            FileImageState::ErrorNSFW => Self::Error,
+        }
+    }
 }
 
 impl From<String> for ParsedPostImage {
@@ -148,7 +150,7 @@ impl From<String> for ParsedPostImage {
             uploaded_bytes: 0,
             upload_speed_bytes_a_second: 0,
             uploaded_percentage: 0,
-            state: ParsedPostImageState::Queue,
+            state: WebFileImageState::Queue,
             err: String::new(),
         }
     }
@@ -172,9 +174,11 @@ impl From<FileImage> for ParsedPostImage {
             uploaded_bytes: 0,
             upload_speed_bytes_a_second: 0,
             uploaded_percentage: 0,
-            state: match value.proccesed {
-                true => ParsedPostImageState::Completed,
-                false => ParsedPostImageState::Processing,
+            state: match value.state {
+                FileImageState::Process => WebFileImageState::Processing,
+                FileImageState::Scanning => WebFileImageState::Scanning,
+                FileImageState::Active => WebFileImageState::Active,
+                FileImageState::ErrorNSFW => WebFileImageState::Error,
             },
             err: String::new(),
         }
@@ -195,7 +199,7 @@ impl From<web_sys::File> for ParsedPostImage {
             uploaded_bytes: 0,
             upload_speed_bytes_a_second: 0,
             uploaded_percentage: 0,
-            state: ParsedPostImageState::Queue,
+            state: WebFileImageState::Queue,
             err: String::new(),
         }
     }
@@ -203,19 +207,18 @@ impl From<web_sys::File> for ParsedPostImage {
 
 impl PostImagesState {
     pub fn new(post_id: Signal<i64>, images: RwSignal<Vec<ArcRwSignal<ParsedPostImage>>>) -> Self {
-        Self {
-            post_id,
-            images,
-            // files: RwSignal::new(Vec::new()),
-            // err_general: RwSignal::new(String::new()),
-        }
+        Self { post_id, images }
     }
 
-    pub fn get(&self, index: usize) -> Option<ArcRwSignal<ParsedPostImage>> {
+    pub fn get_tracked(&self, index: usize) -> Option<ArcRwSignal<ParsedPostImage>> {
         self.images.with(|v| v.get(index).cloned())
     }
 
-    pub fn set_images<I>(&self, images: I) -> Vec<ArcRwSignal<ParsedPostImage>>
+    pub fn get_untracked(&self, index: usize) -> Option<ArcRwSignal<ParsedPostImage>> {
+        self.images.with_untracked(|v| v.get(index).cloned())
+    }
+
+    pub fn add_images<I>(&self, images: I) -> Vec<ArcRwSignal<ParsedPostImage>>
     where
         I: IntoIterator + Clone,
         I::Item: Into<ParsedPostImage>,
@@ -235,7 +238,7 @@ impl PostImagesState {
         images_signals
     }
 
-    pub async fn update_image<TSender, TImage>(
+    pub async fn upload_image<TSender, TImage>(
         &self,
         client: &Client<TSender>,
         source_image: TImage,
@@ -258,7 +261,7 @@ impl PostImagesState {
                 move |stats| {
                     trace!("UPLOADING {stats:?}");
                     image.update(|parsed_image| {
-                        parsed_image.state = ParsedPostImageState::Uploading;
+                        parsed_image.state = WebFileImageState::Uploading;
                         parsed_image.uploaded_bytes = stats.completed_bytes;
                         parsed_image.upload_speed_bytes_a_second = stats.upload_speed_bytes;
                         parsed_image.uploaded_percentage = stats.completed_precentage;
@@ -272,26 +275,18 @@ impl PostImagesState {
 
         match result {
             Ok(received_post) => {
-                // if received_post.len() != 1 {
-                //     warn!("received wrong data\n{received_post:#?}");
-                //     parsed_image.update(|image| {
-                //         image.state = ParsedPostImageState::Error;
-                //         image.err = "received wrong response".to_string();
-                //     });
-                //     return;
-                // }
-
                 let hash = received_post.hash;
+                let state = received_post.state;
 
                 parsed_image.update(|image| {
                     image.name = hash.to_string();
                     image.hash = hash;
-                    image.state = ParsedPostImageState::Processing;
+                    image.state = state.into();
                 });
             }
             Err(err) => {
                 parsed_image.update(|image| {
-                    image.state = ParsedPostImageState::Error;
+                    image.state = WebFileImageState::Error;
                     image.err = err.to_string();
                 });
             }
@@ -314,7 +309,7 @@ impl PostImagesState {
 
         let (hash, state) = parsed_image.with_untracked(|v| (v.hash, v.state.clone()));
 
-        if state == ParsedPostImageState::Queue || state == ParsedPostImageState::Error {
+        if state == WebFileImageState::Queue || state == WebFileImageState::Error {
             self.remove_image_parsed(&parsed_image);
             return;
         }
@@ -322,7 +317,7 @@ impl PostImagesState {
         // TODO add uploading cancel button
 
         parsed_image.update(|v| {
-            v.state = ParsedPostImageState::Removing;
+            v.state = WebFileImageState::Removing;
         });
 
         let result = client
@@ -333,12 +328,12 @@ impl PostImagesState {
             .await;
 
         match result {
-            Ok(v) => {
+            Ok(_) => {
                 self.remove_image_parsed(&parsed_image);
             }
             Err(err) => {
                 parsed_image.update(|image| {
-                    image.state = ParsedPostImageState::Error;
+                    image.state = WebFileImageState::Error;
                     image.err = format!("err removing image: {err}");
                 });
             }
@@ -360,62 +355,116 @@ impl PostImagesState {
 
         trace!("remoevd {pos}");
     }
+
+    pub async fn update_image_state<TSender>(&self, client: &Client<TSender>, index: usize)
+    where
+        TSender: Sender + Debug + Clone,
+        TSender::TResponse: Response + Debug,
+    {
+        let Some(image) = self.get_untracked(index) else {
+            return;
+        };
+
+        let file_hash = image.with_untracked(|v| v.hash);
+
+        let result = client
+            .file_image_state_get_by_hash(file_hash)
+            .send()
+            .await
+            .into_json()
+            .await;
+
+        match result {
+            Ok(result) => {
+                image.update(|img| img.state = result.state.into());
+            }
+            Err(err) => {
+                error!("{err}");
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 #[tokio::test]
 async fn test_post_images_state_image_add() {
     let (server, _owner, upload, post1) = test_upload_init("test_upload_state_images_add").await;
+    let storage_path = server.state.get_storage_path().await;
+
+    let get_post = async || {
+        // post_add in this context only GETS the post
+        // post_add doesn't create new draft if one already exists
+        server
+            .client
+            .post_add("", "", "")
+            .send()
+            .await
+            .into_json()
+            .await
+            .unwrap()
+    };
 
     let input_images = vec!["../assets/favicon.ico".to_string()];
-    let images_signals = upload.set_images(input_images.clone());
 
-    assert_eq!(images_signals.len(), 1);
-    assert_eq!(
-        images_signals[0].with_untracked(|v| v.state),
-        ParsedPostImageState::Queue
-    );
-    assert_eq!(
-        images_signals[0].get_untracked().name,
-        "../assets/favicon.ico"
-    );
+    // assert queue stage
+    {
+        let images_signals = upload.add_images(input_images.clone());
+        let image_signal = images_signals[0].get_untracked();
 
-    // upload.fil
+        assert_eq!(images_signals.len(), 1);
+        assert_eq!(image_signal.state, WebFileImageState::Queue);
+        assert_eq!(image_signal.name, "../assets/favicon.ico");
+    }
 
-    upload
-        .update_image(
-            &server.client,
-            input_images[0].clone(),
-            images_signals[0].clone(),
-        )
-        .await;
+    // assert upload stage
+    {
+        let images_signals = upload.images.get_untracked();
 
-    assert_eq!(
-        images_signals[0].get_untracked().name,
-        "3905551641572326689"
-    );
-    assert_eq!(images_signals[0].get_untracked().err, "");
-    // assert_eq!(upload.er)
+        upload
+            .upload_image(
+                &server.client,
+                input_images[0].clone(),
+                images_signals[0].clone(),
+            )
+            .await;
 
-    // post_add in this context only GETS the post
-    // post_add doesn't create new draft if one already exists
-    let post1 = server
-        .client
-        .post_add("", "", "")
-        .send()
-        .await
-        .into_json()
-        .await
-        .unwrap();
+        let images_signals = upload.images.get_untracked();
+        let image_signal = images_signals[0].get_untracked();
 
-    assert_eq!(post1.images.len(), 1);
+        assert_eq!(image_signal.name, "3905551641572326689");
+        assert_eq!(image_signal.err, "");
+        assert_eq!(image_signal.state, WebFileImageState::Processing);
+    }
 
-    let images_signals = upload.images.get_untracked();
-    assert_eq!(images_signals.len(), 1);
-    assert_eq!(
-        images_signals[0].get_untracked().state,
-        ParsedPostImageState::Processing
-    );
+    // assert post
+    {
+        let images_signals = upload.images.get_untracked();
+        assert_eq!(images_signals.len(), 1);
+
+        let post1 = get_post().await;
+        assert_eq!(post1.images.len(), 1);
+    }
+
+    // assert state
+    {
+        upload.update_image_state(&server.client, 0).await;
+        let image_signal = upload.images.get_untracked()[0].get_untracked();
+        assert_eq!(image_signal.state, WebFileImageState::Processing);
+
+        proccess_images_all(0, server.state.db.clone(), storage_path, 1280)
+            .await
+            .unwrap();
+
+        upload.update_image_state(&server.client, 0).await;
+        let image_signal = upload.images.get_untracked()[0].get_untracked();
+        assert_eq!(image_signal.state, WebFileImageState::Scanning);
+
+        scan_images_all(0, server.state.db.clone()).await.unwrap();
+
+        upload.update_image_state(&server.client, 0).await;
+        let image_signal = upload.images.get_untracked()[0].get_untracked();
+        assert_eq!(image_signal.state, WebFileImageState::Active);
+    }
 }
 
 #[cfg(test)]
@@ -424,48 +473,65 @@ async fn test_upload_state_image_remove() {
     let (server, _owner, upload, post1) = test_upload_init("test_upload_state_image_remove").await;
 
     let input_images = vec!["../assets/favicon.ico".to_string()];
-    let images_signals = upload.set_images(input_images.clone());
-    let image = input_images[0].clone();
-    let image_signal = images_signals[0].clone();
+    let input_image = input_images[0].clone();
 
+    // remove queued image
     {
-        let images = upload.images.get();
+        let images_signals = upload.add_images(input_images.clone());
+        let image_signal = images_signals[0].clone();
+
+        let images = upload.images.get_untracked();
         assert_eq!(images.len(), 1);
-        assert_eq!(
-            images[0].with_untracked(|v| v.state),
-            ParsedPostImageState::Queue
-        );
 
         upload
             .remove_image(&server.client, image_signal.clone())
             .await;
-        let image_err = image_signal.with_untracked(|v| v.err.clone());
 
+        let image_err = image_signal.with_untracked(|v| v.err.clone());
         let images = upload.images.get_untracked();
+
         assert_eq!(image_err, "");
         assert_eq!(images.len(), 0);
     }
 
-    upload
-        .update_image(&server.client, image, image_signal.clone())
-        .await;
+    // remove uploaded
+    {
+        let images_signals = upload.add_images(input_images.clone());
+        let image_signal = images_signals[0].clone();
 
-    upload
-        .remove_image(&server.client, image_signal.clone())
-        .await;
+        upload
+            .upload_image(&server.client, input_image, image_signal.clone())
+            .await;
 
-    // post_add in this context only GETS the post
-    // post_add doesn't create new draft if one already exists
-    let post1 = server
-        .client
-        .post_add("", "", "")
-        .send()
-        .await
-        .into_json()
-        .await
-        .unwrap();
+        let images = upload.images.get_untracked();
+        assert_eq!(images.len(), 1);
 
-    assert_eq!(post1.images.len(), 0);
+        upload
+            .remove_image(&server.client, image_signal.clone())
+            .await;
+
+        let image_err = image_signal.with_untracked(|v| v.err.clone());
+        let images = upload.images.get_untracked();
+
+        assert_eq!(images.len(), 0);
+        assert_eq!(image_err, "");
+    }
+
+    // assert post images
+    {
+        // post_add in this context only GETS the post
+        // post_add doesn't create new draft if one already exists
+        let post1 = server
+            .client
+            .post_add("", "", "")
+            .send()
+            .await
+            .into_json()
+            .await
+            .unwrap();
+
+        assert_eq!(post1.images.len(), 0);
+    }
 }
 
 #[cfg(test)]

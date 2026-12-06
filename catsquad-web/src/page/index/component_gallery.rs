@@ -5,7 +5,7 @@ use crate::page::post::post_like_state::{LikeState, PostLikeState};
 use crate::{PageState, Pfp, SVGPawHollow};
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    FileImage, PostSearchRes, PostState, UserState, link_relative_post,
+    FileImage, FileImageState, PostSearchRes, PostState, UserState, link_relative_post,
     link_relative_post_image_bytes_get_by_hash, link_relative_profile_gallery,
 };
 use catsquad_web_utils::prelude::*;
@@ -425,7 +425,7 @@ pub fn GalleryImg(img: Img) -> impl IntoView {
     let img_post_id = img.post_id;
     let author_username = img.username.clone();
     let author_pfp_hash = img.pfp_hash;
-    let author_pfp_proccesed = img.pfp_proccesed;
+    let author_pfp_proccesed = img.pfp_state.is_active();
     let image_exists = img.image_exists;
     let likes = img.likes;
     let post_state = img.post_state;
@@ -551,7 +551,7 @@ pub struct Img {
     pub user_state: UserState,
     pub post_state: PostState,
     pub pfp_hash: i64,
-    pub pfp_proccesed: bool,
+    pub pfp_state: FileImageState,
     pub hash: i64,
     pub extension: String,
     pub width: u32,
@@ -596,7 +596,7 @@ impl From<PostSearchRes> for Img {
             user_state: post.user_state,
             post_state: post.state,
             pfp_hash: post.pfp_hash,
-            pfp_proccesed: post.pfp_proccesed,
+            pfp_state: post.pfp_state,
             width,
             height,
             liked: post.liked,
@@ -688,7 +688,7 @@ impl Img {
             user_state: UserState::Active,
             post_state: PostState::Active,
             pfp_hash: 0,
-            pfp_proccesed: false,
+            pfp_state: FileImageState::default(),
             hash: 0,
             extension: "webp".to_string(),
             image_exists: false,
@@ -715,7 +715,7 @@ impl Img {
             user_state: UserState::Active,
             post_state: PostState::Active,
             pfp_hash: 0,
-            pfp_proccesed: false,
+            pfp_state: FileImageState::default(),
             extension: "webp".to_string(),
             image_exists: true,
             liked: false,

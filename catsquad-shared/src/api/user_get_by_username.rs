@@ -1,6 +1,6 @@
 use std::fmt::Display;
 
-use crate::UserState;
+use crate::{FileImageState, UserState};
 
 pub const LINK_API_USER_GET_BY_USERNAME: &str = "/api/user/{username}";
 
@@ -15,7 +15,7 @@ pub struct UserGetRes {
     pub state: UserState,
     pub roles_ids: Vec<i64>,
     pub pfp_hash: i64,
-    pub pfp_proccesed: bool,
+    pub pfp_state: FileImageState,
     pub likes: u32,
     pub followers: u32,
     pub followed: bool,

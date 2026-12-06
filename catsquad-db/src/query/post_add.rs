@@ -1,7 +1,7 @@
 use crate::Db;
 use crate::{DbFileImage, DbPostGet, XTimestamp};
 use catsquad_log::prelude::*;
-use catsquad_shared::{POST_STATE_DRAFT, UserState, proccess_tags};
+use catsquad_shared::{FileImageState, POST_STATE_DRAFT, PostState, UserState, proccess_tags};
 use sqlx::{AssertSqlSafe, FromRow};
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
@@ -54,11 +54,12 @@ pub enum DbPostAddErr {
 impl Db {
     pub async fn post_define(&self) {
         let pool = &self.db;
+        // TODO dont use default hardcoded state values, check other tables
         let query = "
             CREATE TABLE posts (
                 post_id int8 PRIMARY KEY generated always as identity,
                 post_user_id int8 NOT NULL references users(user_id) ON DELETE CASCADE,
-                post_state varchar DEFAULT 'draft',
+                post_state varchar NOT NULL,
                 post_title varchar,
                 post_tags text,
                 post_description text,
@@ -103,7 +104,7 @@ impl Db {
                         false as post_user_followed,
 
                         user_pfp_image_hash as post_user_pfp_hash,
-                        coalesce(image_processed, false) as post_user_pfp_proccesed,
+                        coalesce(image_state, $2) as post_user_pfp_state,
 
                         post_id,
                         post_user_id,
@@ -129,6 +130,7 @@ impl Db {
 
             let result = sqlx::query(query)
                 .bind(&input_user_username)
+                .bind(FileImageState::default().as_str())
                 .fetch_one(&mut *tx)
                 .await;
 
@@ -171,7 +173,7 @@ impl Db {
             let query = "
                 SELECT
                     user_pfp_image_hash,
-                    coalesce(image_processed, false) as user_pfp_image_proccesed,
+                    coalesce(image_state, $2) as user_pfp_image_state,
                     user_state
                 FROM users
                 LEFT JOIN files_images ON user_pfp_image_hash=image_hash
@@ -180,12 +182,13 @@ impl Db {
 
             let result = sqlx::query_as(query)
                 .bind(&input_user_username)
+                .bind(FileImageState::default().as_str())
                 .fetch_one(&mut *tx)
                 .await;
 
             debug!("query: {query}\n$1={input_user_username}\nresult: {result:#?}");
 
-            let (pfp_hash, pfp_proccesed, user_state): (i64, bool, String) = match result {
+            let (pfp_hash, pfp_state, user_state): (i64, String, String) = match result {
                 Ok(v) => v,
                 Err(sqlx::Error::RowNotFound) => {
                     return Err(DbPostAddErr::UserNotFound);
@@ -195,6 +198,9 @@ impl Db {
                     return Err(DbPostAddErr::Db(err));
                 }
             };
+            let pfp_state = FileImageState::try_from(pfp_state)
+                .inspect_err(|err| error!("post_add pfp_state {err}"))
+                .map_err(|_| DbPostAddErr::InternalError)?;
 
             // add post
             let query = "
@@ -204,11 +210,12 @@ impl Db {
                         post_tags,
                         post_description,
                         post_modified_at,
-                        post_created_at
+                        post_created_at,
+                        post_state
                     )
                     SELECT
                         user_id,
-                        $2, $3, $4, $5, $5
+                        $2, $3, $4, $5, $5, $6
                         FROM users
                         WHERE user_username = $1
                     RETURNING post_id, post_user_id
@@ -220,6 +227,7 @@ impl Db {
                 .bind(&input_tags)
                 .bind(&input_description)
                 .bind(XTimestamp(time as i64))
+                .bind(PostState::Draft.as_str())
                 .fetch_one(&mut *tx)
                 .await;
 
@@ -241,8 +249,8 @@ impl Db {
 
             let post = DbPostGet {
                 user_pfp_hash: pfp_hash,
-                user_pfp_proccesed: pfp_proccesed,
-                followers: 0,    // here
+                user_pfp_state: pfp_state,
+                followers: 0,
                 followed: false, // cant follow yourself
                 liked: false,    // cant like yourself
                 id: post_id,
@@ -273,7 +281,7 @@ impl Db {
                                     image_extension,
                                     image_kind,
                                     image_size_bytes,
-                                    image_processed,
+                                    image_state,
                                     image_used_count,
                                     image_width,
                                     image_height,
@@ -395,9 +403,12 @@ impl Db {
     }
 }
 
+// TODO did i test what happens when same image is uploaded for post and pfp?
+
 #[cfg(test)]
 #[tokio::test]
 async fn test_post_add() {
+    use catsquad_shared::FileImageState;
     use catsquad_shared::PostState;
 
     use crate::user_add_for_testing;
@@ -419,7 +430,7 @@ async fn test_post_add() {
         assert_eq!(post1.followed, false);
 
         assert_eq!(post1.user_pfp_hash, 0);
-        assert_eq!(post1.user_pfp_proccesed, false);
+        assert_eq!(post1.user_pfp_state, FileImageState::default());
         assert_eq!(post1.liked, false);
 
         assert_eq!(post1.id, 1);
@@ -491,7 +502,7 @@ async fn test_post_add() {
     // pfp
     {
         assert_eq!(post1.user_pfp_hash, 0);
-        assert_eq!(post1.user_pfp_proccesed, false);
+        assert_eq!(post1.user_pfp_state, FileImageState::default());
         assert_eq!(post1.liked, false);
 
         db.user_update_pfp(
@@ -513,10 +524,12 @@ async fn test_post_add() {
             .unwrap();
 
         assert_eq!(post1.user_pfp_hash, 666);
-        assert_eq!(post1.user_pfp_proccesed, false);
+        assert_eq!(post1.user_pfp_state, FileImageState::default());
         assert_eq!(post1.liked, false);
 
-        db.file_image_update_proccsed(0, 666).await.unwrap();
+        db.file_image_update_state(0, 666, FileImageState::Active)
+            .await
+            .unwrap();
 
         let post1 = db
             .post_add(0, user.username.clone(), "", "", "")
@@ -524,7 +537,7 @@ async fn test_post_add() {
             .unwrap();
 
         assert_eq!(post1.user_pfp_hash, 666);
-        assert_eq!(post1.user_pfp_proccesed, true);
+        assert_eq!(post1.user_pfp_state, FileImageState::Active);
         assert_eq!(post1.liked, false);
 
         db.post_update_state(0, user.username.clone(), post1.id, PostState::Active)
@@ -537,7 +550,7 @@ async fn test_post_add() {
             .unwrap();
 
         assert_eq!(post2.user_pfp_hash, 666);
-        assert_eq!(post2.user_pfp_proccesed, true);
+        assert_eq!(post2.user_pfp_state, FileImageState::Active);
         assert_eq!(post2.liked, false);
     }
 }

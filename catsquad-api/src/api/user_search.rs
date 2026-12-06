@@ -20,7 +20,7 @@ pub fn from_db_user_search(value: Vec<DbUserSearch>) -> Vec<UserSearchRes> {
             roles_ids: value.roles,
             email: value.email,
             pfp_hash: value.pfp_image_hash,
-            pfp_proccesed: value.pfp_image_proccesed,
+            pfp_state: value.pfp_image_state,
             followers: value.followers_count,
             following: value.following_count,
             likes: value.likes_count,

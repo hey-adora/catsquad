@@ -4,7 +4,9 @@ use crate::{
     Db, DbUserGetBySessionAndRolesErr, DbUserGetBySessionAndRolesSimpleErr, XTimestamp, join_str,
 };
 use catsquad_log::prelude::*;
-use catsquad_shared::{Order, RoleValue, SessionTokenKind, TimeRange, UserSearchFields};
+use catsquad_shared::{
+    FileImageState, Order, RoleValue, SessionTokenKind, TimeRange, UserSearchFields,
+};
 use sqlx::AssertSqlSafe;
 
 #[derive(Debug, thiserror::Error)]
@@ -35,8 +37,9 @@ pub struct DbUserSearch {
     pub aboutme: String,
     #[sqlx(rename = "user_pfp_image_hash")]
     pub pfp_image_hash: i64,
-    #[sqlx(default, rename = "user_pfp_image_proccesed")]
-    pub pfp_image_proccesed: bool,
+    #[sqlx(rename = "user_pfp_image_state")]
+    #[sqlx(try_from = "String")]
+    pub pfp_image_state: FileImageState,
     #[sqlx(rename = "user_likes_count")]
     #[sqlx(try_from = "i64")]
     pub likes_count: u32, // likes that user receives
@@ -165,7 +168,7 @@ impl Db {
              user_support,
              user_aboutme,
              user_pfp_image_hash,
-             coalesce(image_processed, false) as user_pfp_image_proccesed,
+             coalesce(image_state, $5) as user_pfp_image_state,
              user_likes_count,
              user_followers_count,
              user_following_count,
@@ -197,6 +200,7 @@ impl Db {
                 .bind(limit as i64)
                 .bind(offset as i64)
                 .bind(search_query)
+                .bind(FileImageState::default().as_str())
                 .fetch_one(&mut *tx)
                 .await;
 
@@ -222,6 +226,7 @@ impl Db {
             .bind(limit as i64)
             .bind(offset as i64)
             .bind(search_query)
+            .bind(FileImageState::default().as_str())
             .fetch_all(&mut *tx)
             .await;
 

@@ -2,8 +2,8 @@ use crate::ProfileParams;
 use catsquad_client::{Client, Response, Sender, XMLSender};
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    MATCH_ADMIN, MATCH_ADMIN_ROLES, MATCH_ADMIN_USERS, MATCH_FOLLOWED, MATCH_INDEX, MATCH_PROFILE,
-    MATCH_PROFILE_ABOUTME, MATCH_PROFILE_PAWS, MATCH_PROFILE_SUPPORT, RoleValue, SensitiveUserRes,
+    FileImageState, MATCH_ADMIN, MATCH_ADMIN_ROLES, MATCH_ADMIN_USERS, MATCH_FOLLOWED, MATCH_INDEX,
+    MATCH_PROFILE, MATCH_PROFILE_ABOUTME, MATCH_PROFILE_PAWS, MATCH_PROFILE_SUPPORT, RoleValue,
     SessionRemoveErr, UserGetBySessionKeyErr, contains_perms,
 };
 use catsquad_web_utils::time::time_now_micro;
@@ -23,7 +23,7 @@ where
     pub acc_username: RwSignal<String>,
     pub acc_perms: RwSignal<Vec<RoleValue>>,
     pub acc_pfp_hash: RwSignal<i64>,
-    pub acc_pfp_proccesed: RwSignal<bool>,
+    pub acc_pfp_state: RwSignal<FileImageState>,
     pub acc_max_storage_bytes: RwSignal<u32>, // TODO add max per image and add that to UI
     pub acc_email: RwSignal<String>,
     pub acc_created_at: RwSignal<u64>,
@@ -71,7 +71,7 @@ where
             acc_username: RwSignal::new(String::new()),
             acc_perms: RwSignal::new(Vec::new()),
             acc_pfp_hash: RwSignal::new(0),
-            acc_pfp_proccesed: RwSignal::new(false),
+            acc_pfp_state: RwSignal::new(FileImageState::default()),
             acc_max_storage_bytes: RwSignal::new(0), // TODO add max per image and add that to UI
             acc_email: RwSignal::new(String::new()),
             acc_created_at: RwSignal::new(0),
@@ -153,8 +153,13 @@ where
         self.acc_pfp_hash.get()
     }
 
-    pub fn get_pfp_proccesed_status(&self) -> bool {
-        self.acc_pfp_proccesed.get()
+    pub fn get_pfp_is_none(&self) -> bool {
+        self.acc_pfp_hash.get() == 0
+    }
+
+    // TODO remove these useless methods, they were moved to pfp_state
+    pub fn get_pfp_state(&self) -> FileImageState {
+        self.acc_pfp_state.get()
     }
 
     pub fn acc_max_storage_bytes(&self) -> u32 {
@@ -195,7 +200,7 @@ where
         self.acc_username.try_update(|v| v.clear());
         self.acc_email.try_update(|v| v.clear());
         self.acc_pfp_hash.try_set(0);
-        self.acc_pfp_proccesed.try_set(false);
+        self.acc_pfp_state.try_set(FileImageState::default());
         self.acc_max_storage_bytes.try_set(0);
         self.acc_created_at.try_set(0);
         self.is_login_pending.try_set(false);
@@ -226,7 +231,7 @@ where
                         .unwrap_or_default(),
                 );
                 page.acc_pfp_hash.set(user.pfp_hash);
-                page.acc_pfp_proccesed.set(user.pfp_proccesed);
+                page.acc_pfp_state.set(user.pfp_state);
                 page.acc_email.set(user.email);
                 page.acc_max_storage_bytes.set(user.max_storage_bytes);
                 page.acc_created_at.set(user.created_at);
@@ -243,39 +248,6 @@ where
         }
         page.is_login_pending.set(false);
     }
-
-    // pub async fn update_pfp_proccesed_status(&self) {
-    //     let client = self.client.get_value();
-    //     let (hash, is_proccesed) = self
-    //         .acc
-    //         .with_untracked(|v| v.as_ref().map(|v| (v.pfp_hash, v.pfp_proccesed)))
-    //         .unwrap_or_default();
-
-    //     if is_proccesed || hash == 0 {
-    //         warn!("pfp is already updated");
-    //         return;
-    //     }
-
-    //     let result = client
-    //         .file_image_status_get_by_hash(hash)
-    //         .send()
-    //         .await
-    //         .into_json()
-    //         .await;
-
-    //     match result {
-    //         Ok(v) => {
-    //             self.acc.update(|user| {
-    //                 if let Some(user) = user {
-    //                     user.pfp_proccesed = v.is_proccesed;
-    //                 }
-    //             });
-    //         }
-    //         Err(err) => {
-    //             error!("pfp update internal server err {err}")
-    //         }
-    //     }
-    // }
 
     pub async fn logout(&self) {
         if self.is_logged_in.get_untracked() {
@@ -300,7 +272,7 @@ where
 #[cfg(test)]
 #[tokio::test]
 async fn test_page_state() {
-    use catsquad_api::{auth::create_auth_cookie_str, proccess_images::proccess_images_all};
+    use catsquad_api::auth::create_auth_cookie_str;
     use catsquad_shared::uuid_to_str;
     use http::header;
 
@@ -319,26 +291,19 @@ async fn test_page_state() {
         .await;
 
     let page = PageState::new(server.client.clone());
+    assert_eq!(page.get_pfp_is_none(), true);
     assert_eq!(page.get_pfp_hash(), 0);
-    assert_eq!(page.get_pfp_proccesed_status(), false);
+    assert_eq!(page.get_pfp_state(), FileImageState::default());
     assert_eq!(page.acc_pending(), true);
     assert_eq!(page.acc_username(), "");
     assert_eq!(page.acc_email(), "");
     assert_eq!(page.is_logged_in(), None);
 
-    // page.update_pfp_proccesed_status().await;
-
-    // assert_eq!(page.get_pfp_hash(), 0);
-    // assert_eq!(page.get_pfp_proccesed_status(), false);
-    // assert_eq!(page.acc_pending(), true);
-    // assert_eq!(page.acc_username(), "");
-    // assert_eq!(page.acc_email(), "");
-    // assert_eq!(page.is_logged_in(), None);
-
     page.update_auth().await;
 
+    assert_eq!(page.get_pfp_is_none(), true);
     assert_eq!(page.get_pfp_hash(), 0);
-    assert_eq!(page.get_pfp_proccesed_status(), false);
+    assert_eq!(page.get_pfp_state(), FileImageState::default());
     assert_eq!(page.acc_pending(), false);
     assert_eq!(page.acc_username(), "");
     assert_eq!(page.acc_email(), "");
@@ -353,32 +318,24 @@ async fn test_page_state() {
 
     page.update_auth().await;
 
+    assert_eq!(page.get_pfp_is_none(), true);
     assert_eq!(page.get_pfp_hash(), 0);
-    assert_eq!(page.get_pfp_proccesed_status(), false);
+    assert_eq!(page.get_pfp_state(), FileImageState::default());
     assert_eq!(page.acc_pending(), false);
     assert_eq!(page.acc_username(), "prime1");
     assert_eq!(page.acc_email(), "prime1@heyadora.com");
     assert_eq!(page.is_logged_in(), Some(true));
-
-    // page.update_pfp_proccesed_status().await;
-
-    // assert_eq!(page.get_pfp_hash(), 0);
-    // assert_eq!(page.get_pfp_proccesed_status(), false);
 
     server
         .user_update_pfp(&[input1_img.saved_path.to_str().unwrap()], session1)
         .await
         .unwrap();
 
-    // page.update_pfp_proccesed_status().await;
-
-    // assert_eq!(page.get_pfp_hash(), 0);
-    // assert_eq!(page.get_pfp_proccesed_status(), false);
-
     page.update_auth().await;
 
+    assert_eq!(page.get_pfp_is_none(), false);
     assert_eq!(page.get_pfp_hash(), input1_img.hash);
-    assert_eq!(page.get_pfp_proccesed_status(), false);
+    assert_eq!(page.get_pfp_state(), FileImageState::default());
     assert_eq!(page.acc_pending(), false);
     assert_eq!(page.acc_username(), "prime1");
     assert_eq!(page.acc_email(), "prime1@heyadora.com");
@@ -386,22 +343,13 @@ async fn test_page_state() {
 
     page.logout().await;
 
+    assert_eq!(page.get_pfp_is_none(), true);
     assert_eq!(page.get_pfp_hash(), 0);
-    assert_eq!(page.get_pfp_proccesed_status(), false);
+    assert_eq!(page.get_pfp_state(), FileImageState::default());
     assert_eq!(page.acc_pending(), false);
     assert_eq!(page.acc_username(), "");
     assert_eq!(page.acc_email(), "");
     assert_eq!(page.is_logged_in(), Some(false));
 
-    // page.update_pfp_proccesed_status().await;
-
-    // assert_eq!(page.get_pfp_proccesed_status(), false);
-
-    // proccess_images_all(0, server.state.db.clone(), storage_path, 1280)
-    //     .await
-    //     .unwrap();
-
-    // page.update_pfp_proccesed_status().await;
-
-    // assert_eq!(page.get_pfp_proccesed_status(), true);
+    // TODO test when img gets proccesed
 }

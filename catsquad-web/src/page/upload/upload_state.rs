@@ -8,7 +8,7 @@ use catsquad_shared::{
 };
 use leptos::prelude::*;
 
-use crate::hook::{ParsedPostImage, ParsedPostImageState};
+use crate::hook::{ParsedPostImage, WebFileImageState};
 
 #[derive(Clone, Copy, Debug)]
 pub struct FieldSaved {

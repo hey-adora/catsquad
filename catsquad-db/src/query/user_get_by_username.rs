@@ -1,4 +1,4 @@
-use catsquad_shared::SessionTokenKind;
+use catsquad_shared::{FileImageState, SessionTokenKind};
 
 use crate::{Db, XTimestamp, query::user_get_builder::DbUserGetBuilderErr};
 
@@ -39,8 +39,9 @@ pub struct DbUserGet {
     pub roles_values: Vec<String>,
     #[sqlx(rename = "user_pfp_image_hash")]
     pub pfp_image_hash: i64,
-    #[sqlx(default, rename = "user_pfp_image_proccesed")]
-    pub pfp_image_proccesed: bool,
+    #[sqlx(rename = "user_pfp_image_state")]
+    #[sqlx(try_from = "String")]
+    pub pfp_image_state: FileImageState,
     #[sqlx(rename = "user_likes_count")]
     #[sqlx(try_from = "i64")]
     pub likes_count: u32,

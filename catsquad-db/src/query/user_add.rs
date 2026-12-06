@@ -4,7 +4,7 @@ use crate::{Db, Uuid, XTimestamp, XUuid};
 use catsquad_log::prelude::*;
 #[cfg(test)]
 use catsquad_shared::SessionTokenKind;
-use catsquad_shared::UserState;
+use catsquad_shared::{FileImageState, UserState};
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct DbUser {
@@ -26,8 +26,9 @@ pub struct DbUser {
     pub roles: Vec<i64>,
     #[sqlx(rename = "user_pfp_image_hash")]
     pub pfp_image_hash: i64,
-    #[sqlx(default, rename = "user_pfp_image_proccesed")]
-    pub pfp_image_proccesed: bool,
+    #[sqlx(rename = "user_pfp_image_state")]
+    #[sqlx(try_from = "String")]
+    pub pfp_image_state: FileImageState,
     #[sqlx(rename = "user_likes_count")]
     #[sqlx(try_from = "i64")]
     pub likes_count: u32, // likes that user receives
@@ -257,7 +258,7 @@ impl Db {
             state: UserState::Active.to_string(),
             roles: Vec::new(),
             pfp_image_hash: 0,
-            pfp_image_proccesed: false,
+            pfp_image_state: FileImageState::default(),
             likes_count: 0,
             followers_count: 0,
             following_count: 0,

@@ -1,4 +1,4 @@
-use crate::{Order, PostState, TimeRange, ToForm, UserState};
+use crate::{FileImageState, Order, PostState, TimeRange, ToForm, UserState};
 use catsquad_log::prelude::*;
 
 pub const LINK_API_POST_SEARCH: &str = "/api/posts";
@@ -9,7 +9,7 @@ pub struct PostSearchRes {
     pub user_username: String,
     pub user_state: UserState,
     pub pfp_hash: i64,
-    pub pfp_proccesed: bool,
+    pub pfp_state: FileImageState,
     pub state: PostState,
     pub title: String,
     pub description: String,

@@ -24,7 +24,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 //         // key: value.id,
 //         username: value.username,
 //         pfp_hash: value.pfp_image_hash,
-//         pfp_proccesed: value.pfp_image_proccesed,
+//         pfp_state: value.pfp_image_state,
 //         support: value.support,
 //         aboutme: value.aboutme,
 //         created_at: value.created_at,
@@ -38,7 +38,7 @@ pub fn from_db_user_sensitive(value: DbUser) -> SensitiveUserRes {
         username: value.username,
         pfp_hash: value.pfp_image_hash,
         roles_values: Vec::new(),
-        pfp_proccesed: value.pfp_image_proccesed,
+        pfp_state: value.pfp_image_state,
         max_storage_bytes: value.max_storage_bytes,
         email: value.email,
         created_at: value.created_at,
@@ -51,7 +51,7 @@ pub fn from_db_user_get_sensitive(value: DbUserGet) -> SensitiveUserRes {
         roles_ids: value.roles,
         username: value.username,
         pfp_hash: value.pfp_image_hash,
-        pfp_proccesed: value.pfp_image_proccesed,
+        pfp_state: value.pfp_image_state,
         roles_values: value.roles_values,
         max_storage_bytes: value.max_storage_bytes,
         email: value.email,
@@ -190,18 +190,10 @@ pub async fn user_add(
 
 #[cfg(any(test, feature = "test_server"))]
 mod test_utils {
-    use axum::http::{
-        HeaderName,
-        header::{self, SET_COOKIE},
-    };
-    use catsquad_db::{DbUser, DbUserGet};
+    use crate::{TestServer, auth::auth_token_get};
+    use axum::http::header::{self};
+    use catsquad_db::DbUserGet;
     use catsquad_shared::{self as cs, SessionTokenKind, Uuid, str_to_uuid};
-
-    use crate::{
-        TestServer,
-        api::user_add::{SensitiveUserRes, UserAddErr},
-        auth::{auth_token_get, create_auth_cookie_str},
-    };
 
     impl TestServer {
         pub async fn user_add(

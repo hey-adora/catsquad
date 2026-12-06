@@ -1,6 +1,5 @@
 use super::{FollowBtn, LikeBtn};
 use crate::{BtnSize, Pfp, hook::Spawner, page::post::post_api::PostApi};
-use catsquad_shared::UserState;
 use leptos::prelude::*;
 
 #[component]
@@ -12,7 +11,7 @@ pub fn PostProfile(
     let author_username = move || post_api.author_username.get();
     let author_link = move || post_api.author_link.get();
     let pfp_hash = move || post_api.author_pfp_hash.get();
-    let pfp_proccesed = move || post_api.author_pfp_proccesed.get();
+    let pfp_proccesed = move || post_api.author_pfp_state.get().is_active();
     let followers = move || post_api.followers.get();
     let liked = post_api.liked;
     let followed = post_api.followed;

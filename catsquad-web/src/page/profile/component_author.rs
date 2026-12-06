@@ -1,10 +1,7 @@
 use super::author_state::AuthorState;
 use super::{Aboutme, Support};
 use crate::page::post::FollowBtn;
-use crate::{
-    Btn, BtnSecondary, BtnSize, PageState, Pfp, SVGArrowDown, SVGBell, hook::Spawner,
-    page_state::CurrentRoute,
-};
+use crate::{Btn, BtnSize, PageState, Pfp, SVGArrowDown, hook::Spawner, page_state::CurrentRoute};
 use catsquad_client::XMLSender;
 use catsquad_shared::{
     link_relative_profile_aboutme, link_relative_profile_gallery, link_relative_profile_paws,
@@ -40,7 +37,7 @@ pub fn ProfileAuthor(
 
     let author_username = author_state.username;
     let author_pfp_hash = author_state.pfp_hash;
-    let author_pfp_proccesed = author_state.pfp_proccesed;
+    let author_pfp_proccesed = move || author_state.pfp_state.get().is_active();
     let created_at = author_state.created_at;
     let author_followed = author_state.followed;
 

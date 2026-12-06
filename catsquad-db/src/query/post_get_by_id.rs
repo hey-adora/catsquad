@@ -7,7 +7,7 @@ use crate::{
 };
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    POST_STATE_HIDDEN, PostState, ROLE_VALUE_PERMISSION_SEE_HIDDEN, SessionTokenKind, UserState,
+    FileImageState, PostState, ROLE_VALUE_PERMISSION_SEE_HIDDEN, SessionTokenKind, UserState,
     contains_perms_or_is_root,
 };
 use sqlx::{AssertSqlSafe, FromRow};
@@ -39,8 +39,9 @@ pub struct DbPostGet {
     pub user_state: String,
     #[sqlx(rename = "post_user_pfp_hash")]
     pub user_pfp_hash: i64,
-    #[sqlx(rename = "post_user_pfp_proccesed")]
-    pub user_pfp_proccesed: bool,
+    #[sqlx(rename = "post_user_pfp_state")]
+    #[sqlx(try_from = "String")]
+    pub user_pfp_state: FileImageState,
     #[sqlx(rename = "post_state")]
     pub state: String, // TODO optimize to be enum
     #[sqlx(rename = "post_title")]
@@ -149,7 +150,7 @@ impl Db {
                         post_user.user_state,
 
                         post_user.user_pfp_image_hash as post_user_pfp_hash,
-                        coalesce(image_processed, false) as post_user_pfp_proccesed,
+                        coalesce(image_state, $3) as post_user_pfp_state,
 
                         {q_liked_by_me_field},
 
@@ -177,7 +178,7 @@ impl Db {
                     {q_liked_by_me_join}
                     {q_followed_by_me_join}
 
-                    WHERE post_id = $1 AND post_state != 'draft'
+                    WHERE post_id = $1 AND post_state != $4
                 "
             );
             // AND post_user.user_state = ANY($3)
@@ -185,6 +186,8 @@ impl Db {
             let result = sqlx::query(query)
                 .bind(post_id)
                 .bind(user_username.clone())
+                .bind(FileImageState::default().as_str())
+                .bind(PostState::Draft.as_str())
                 .fetch_one(&mut *tx)
                 .await;
 
@@ -255,7 +258,7 @@ impl Db {
                                     image_extension,
                                     image_kind,
                                     image_size_bytes,
-                                    image_processed,
+                                    image_state,
                                     image_used_count,
                                     image_width,
                                     image_height,
@@ -496,7 +499,7 @@ async fn test_post_get_by_id() {
         .unwrap();
 
         assert_eq!(post1.user_pfp_hash, 0);
-        assert_eq!(post1.user_pfp_proccesed, false);
+        assert_eq!(post1.user_pfp_state, FileImageState::default());
 
         db.user_update_pfp(
             0,
@@ -517,9 +520,11 @@ async fn test_post_get_by_id() {
             .unwrap();
 
         assert_eq!(post1.user_pfp_hash, 666);
-        assert_eq!(post1.user_pfp_proccesed, false);
+        assert_eq!(post1.user_pfp_state, FileImageState::default());
 
-        db.file_image_update_proccsed(0, 666).await.unwrap();
+        db.file_image_update_state(0, 666, FileImageState::Active)
+            .await
+            .unwrap();
 
         let post1 = db
             .post_get_by_id(user2_token, post1.id.clone())
@@ -527,7 +532,7 @@ async fn test_post_get_by_id() {
             .unwrap();
 
         assert_eq!(post1.user_pfp_hash, 666);
-        assert_eq!(post1.user_pfp_proccesed, true);
+        assert_eq!(post1.user_pfp_state, FileImageState::Active);
     }
 
     // assert post like state

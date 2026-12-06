@@ -1,6 +1,9 @@
 use std::fmt::Display;
 
-use crate::{FileImage, MAX_POST_DESCRIPTION_LENGTH, MAX_POST_TAGS_LENGTH, MAX_POST_TITLE_LENGTH};
+use crate::{
+    FileImage, FileImageState, MAX_POST_DESCRIPTION_LENGTH, MAX_POST_TAGS_LENGTH,
+    MAX_POST_TITLE_LENGTH,
+};
 use anyhow::anyhow;
 use catsquad_log::prelude::*;
 
@@ -12,7 +15,7 @@ pub struct PostRes {
     pub user_username: String,
     pub user_state: String,
     pub user_pfp_hash: i64,
-    pub user_pfp_proccesed: bool,
+    pub user_pfp_state: FileImageState,
     pub state: PostState,
     pub title: String,
     pub description: String,

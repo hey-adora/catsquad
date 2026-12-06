@@ -1,5 +1,6 @@
 use crate::{Db, XTimestamp};
 use catsquad_log::prelude::*;
+use catsquad_shared::FileImageState;
 
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct DbFileImage {
@@ -16,8 +17,10 @@ pub struct DbFileImage {
     // pub post_id: i64,
     // #[sqlx(rename = "image_user_username")]
     // pub user_username: String,
-    #[sqlx(rename = "image_processed")]
-    pub processed: bool,
+    #[sqlx(rename = "image_state")]
+    #[sqlx(try_from = "String")]
+    // #[sqlx(skip)]
+    pub state: FileImageState,
     #[sqlx(rename = "image_used_count")]
     #[sqlx(try_from = "i64")]
     pub used_count: u32,
@@ -37,6 +40,7 @@ pub struct DbFileImage {
     pub created_at: u64,
 }
 
+// TODO i dont think we need image kind
 #[derive(Clone, Copy, Debug)]
 pub enum DbImageKind {
     Post,
@@ -58,10 +62,10 @@ impl Db {
         let query = "
             CREATE TABLE files_images (
                 image_hash int8 PRIMARY KEY,
-                image_extension varchar(10) NOT NULL,
-                image_kind varchar(10) NOT NULL,
+                image_extension varchar NOT NULL,
+                image_kind varchar NOT NULL,
                 image_size_bytes int8 NOT NULL,
-                image_processed bool DEFAULT FALSE,
+                image_state varchar NOT NULL,
                 image_used_count int8 DEFAULT 1,
                 image_width int8 NOT NULL,
                 image_height int8 NOT NULL,

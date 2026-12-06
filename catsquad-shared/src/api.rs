@@ -22,7 +22,7 @@ pub mod invite_get_by_key;
 pub mod post_add;
 pub mod post_get_by_key;
 pub mod post_image_bytes_get_by_hash;
-pub mod post_image_status_get_by_hash;
+pub mod post_image_state_get_by_hash;
 pub mod post_like_add;
 pub mod post_like_get_post;
 pub mod post_like_remove;

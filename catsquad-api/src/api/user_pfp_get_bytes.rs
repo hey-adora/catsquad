@@ -1,4 +1,4 @@
-use crate::{auth::SessionTokenV2, proccess_images::thumbnail_file_path, state::AppState};
+use crate::{auth::SessionTokenV2, process_images::thumbnail_file_path, state::AppState};
 use axum::{
     extract::{Path, State},
     http::{
@@ -100,6 +100,10 @@ pub async fn user_pfp_get_bytes(
             return Err(UserPfpGetBytesErr::PfpNotFound);
         }
 
+        if user.pfp_image_state.is_hidden() {
+            return Err(UserPfpGetBytesErr::StillProccesing);
+        }
+
         let thumbnail_path = thumbnail_file_path(storage_path, hash_str);
 
         let bytes = fs::read(thumbnail_path.as_path())
@@ -146,7 +150,8 @@ mod test_utils {
 #[cfg(test)]
 #[tokio::test]
 async fn test_api_user_pfp_get_bytes() {
-    use crate::proccess_images::proccess_images_all;
+    use crate::process_images::proccess_images_all;
+    use crate::scan_images::scan_images_all;
     use catsquad_shared::SessionTokenKind;
     use catsquad_shared::UUID_ZERO;
     use catsquad_shared::UserState;
@@ -174,18 +179,23 @@ async fn test_api_user_pfp_get_bytes() {
             .await
             .unwrap();
 
+        let result = server.user_pfp_get_bytes("prime9", UUID_ZERO).await;
+        assert!(matches!(result, Err(UserPfpGetBytesErr::UserNotFound)));
+
         let result = server.user_pfp_get_bytes("prime", UUID_ZERO).await;
         assert!(matches!(result, Err(UserPfpGetBytesErr::StillProccesing)));
 
-        let result = server.user_pfp_get_bytes("prime9", UUID_ZERO).await;
-        assert!(matches!(result, Err(UserPfpGetBytesErr::UserNotFound)));
+        proccess_images_all(0, server.state.db.clone(), storage_path, 1280)
+            .await
+            .unwrap();
+
+        let result = server.user_pfp_get_bytes("prime", UUID_ZERO).await;
+        assert!(matches!(result, Err(UserPfpGetBytesErr::StillProccesing))); // TODO maybe return unauthorized in the future for some states
     }
 
     // assert success
     {
-        proccess_images_all(0, server.state.db.clone(), storage_path, 1280)
-            .await
-            .unwrap();
+        scan_images_all(0, server.state.db.clone()).await.unwrap();
 
         let result = server.user_pfp_get_bytes("prime", UUID_ZERO).await;
         assert!(matches!(result, Ok(_)));

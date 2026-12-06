@@ -1,8 +1,9 @@
 use crate::{Db, XTimestamp};
 use catsquad_log::prelude::*;
+use catsquad_shared::FileImageState;
 
 #[derive(Debug, thiserror::Error)]
-pub enum DbPostUpdateProccesedErr {
+pub enum DbPostUpdateStateErr {
     #[error("not found")]
     NotFound,
 
@@ -14,34 +15,36 @@ pub enum DbPostUpdateProccesedErr {
 }
 
 impl Db {
-    pub async fn file_image_update_proccsed(
+    pub async fn file_image_update_state(
         &self,
         time: u64,
         file_hash: i64,
-    ) -> Result<(), DbPostUpdateProccesedErr> {
+        new_state: FileImageState,
+    ) -> Result<(), DbPostUpdateStateErr> {
         let pool = &self.db;
 
         let query = "UPDATE files_images SET
-                            image_processed = TRUE,
+                            image_state = $3,
                             image_modified_at = $1
                             WHERE image_hash = $2";
 
         let result = sqlx::query(query)
             .bind(XTimestamp(time as i64))
             .bind(file_hash)
+            .bind(new_state.as_str())
             .execute(pool)
             .await;
 
-        debug!("file_image_update_proccsed query: {query}\nresult: {result:#?}");
+        debug!("file_image_update_state query: {query}\nresult: {result:#?}");
 
         let result = match result {
             Ok(v) => v,
             Err(sqlx::Error::RowNotFound) => {
-                return Err(DbPostUpdateProccesedErr::NotFound);
+                return Err(DbPostUpdateStateErr::NotFound);
             }
             Err(err) => {
                 error!("unexpected db error {err}");
-                return Err(DbPostUpdateProccesedErr::Db(err));
+                return Err(DbPostUpdateStateErr::Db(err));
             }
         };
 
@@ -52,7 +55,7 @@ impl Db {
                 affected, query, file_hash, time
             );
             error!("{error}");
-            return Err(DbPostUpdateProccesedErr::InternalError(error));
+            return Err(DbPostUpdateStateErr::InternalError(error));
         }
         Ok(())
     }
@@ -60,12 +63,13 @@ impl Db {
 
 #[cfg(test)]
 #[tokio::test]
-async fn test_post_update_proccesed() {
+async fn test_post_update_state() {
     use crate::{DbPostGet, DbUser, user_add_for_testing};
+    use catsquad_shared::FileImageState;
 
     init_log();
 
-    let db = Db::test_db(0, "test_post_update_proccesed").await;
+    let db = Db::test_db(0, "test_post_update_state").await;
 
     let user = user_add_for_testing(&db, 0, "hey", "pss", "hey@heyadora.com", 10, 10).await;
     let user2 = user_add_for_testing(&db, 0, "hey2", "pss", "hey2@heyadora.com", 10, 10).await;
@@ -115,21 +119,29 @@ async fn test_post_update_proccesed() {
 
     // assert success
     {
-        let images = db.file_image_get_unproccesed().await.unwrap();
+        let images = db
+            .file_image_get_by_state(FileImageState::default())
+            .await
+            .unwrap();
         assert_eq!(images.len(), 2);
         assert_eq!(images[0].hash, 10);
-        assert_eq!(images[0].processed, false);
+        assert_eq!(images[0].state, FileImageState::default());
         assert_eq!(images[0].used_count, 2);
         assert_eq!(images[1].hash, 20);
-        assert_eq!(images[1].processed, false);
+        assert_eq!(images[1].state, FileImageState::default());
         assert_eq!(images[1].used_count, 1);
 
-        db.file_image_update_proccsed(6, 10).await.unwrap();
+        db.file_image_update_state(6, 10, FileImageState::Active)
+            .await
+            .unwrap();
 
-        let images = db.file_image_get_unproccesed().await.unwrap();
+        let images = db
+            .file_image_get_by_state(FileImageState::default())
+            .await
+            .unwrap();
         assert_eq!(images.len(), 1);
         assert_eq!(images[0].hash, 20);
-        assert_eq!(images[0].processed, false);
+        assert_eq!(images[0].state, FileImageState::default());
         assert_eq!(images[0].used_count, 1);
     }
 }

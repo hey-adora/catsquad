@@ -1,6 +1,6 @@
 use catsquad_client::{Client, Response, Sender};
 use catsquad_log::prelude::*;
-use catsquad_shared::{UserGetByUsernameErr, UserState};
+use catsquad_shared::{FileImageState, UserGetByUsernameErr, UserState};
 use leptos::prelude::{GetValue, LocalStorage, RwSignal, Set, StoredValue, Update};
 use std::fmt::Debug;
 
@@ -15,7 +15,7 @@ where
     pub username: RwSignal<String>,
     pub user_state: RwSignal<UserState>,
     pub pfp_hash: RwSignal<i64>,
-    pub pfp_proccesed: RwSignal<bool>,
+    pub pfp_state: RwSignal<FileImageState>,
 
     pub likes: RwSignal<u32>,
     pub followers: RwSignal<u32>,
@@ -63,7 +63,7 @@ where
             username: RwSignal::new(String::new()),
             user_state: RwSignal::new(UserState::Active),
             pfp_hash: RwSignal::new(0),
-            pfp_proccesed: RwSignal::new(false),
+            pfp_state: RwSignal::new(FileImageState::default()),
 
             likes: RwSignal::new(0),
             followers: RwSignal::new(0),
@@ -129,7 +129,7 @@ where
         self.username.set(user.username);
         self.user_state.set(user.state);
         self.pfp_hash.set(user.pfp_hash);
-        self.pfp_proccesed.set(user.pfp_proccesed);
+        self.pfp_state.set(user.pfp_state);
         self.live_support_length.set(user.support.len());
         self.support.set(user.support);
         self.live_aboutme_length.set(user.aboutme.len());

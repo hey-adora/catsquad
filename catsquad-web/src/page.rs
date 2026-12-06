@@ -45,7 +45,7 @@ pub fn App() -> impl IntoView {
     let page = PageState::get();
     let spawner_page = Spawner::new();
     let pfp_state =
-        UserPfpState::new_with_state(create_client(), page.acc_pfp_hash, page.acc_pfp_proccesed);
+        UserPfpState::new_with_state(create_client(), page.acc_pfp_hash, page.acc_pfp_state);
     let spawner_pfp = Spawner::new();
 
     Effect::new(move || {
@@ -58,10 +58,10 @@ pub fn App() -> impl IntoView {
         move |_handle| {
             let time = time_now_micro();
             page.time.set(time);
-            if !pfp_state.is_pfp_proccesed() {
+            if !pfp_state.is_pfp_active() {
                 spawner_pfp.spawn(async move {
                     trace!("checking if pfp is proccesed");
-                    pfp_state.update_pfp_proccesed_status().await;
+                    pfp_state.update_pfp_state().await;
                 });
             }
         },

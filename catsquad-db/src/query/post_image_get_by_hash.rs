@@ -71,7 +71,7 @@ impl Db {
                                 image_extension,
                                 image_kind,
                                 image_size_bytes,
-                                image_processed,
+                                image_state,
                                 image_used_count,
                                 image_width,
                                 image_height,
@@ -117,7 +117,7 @@ impl Db {
         };
 
         // auth
-        {
+        let image = {
             let post_state: String = row.get("post_state");
             let post_user_username: String = row.get("post_user_username");
             let post_user_state: String = row.get("post_user_state");
@@ -142,10 +142,16 @@ impl Db {
                     "unauthorized".to_string(),
                 ));
             }
-        }
 
-        let image = DbFileImage::from_row(&row)
-            .inspect_err(|err| error!("post_image_get_by_hash from_row {}", err.to_string()))?;
+            let image = DbFileImage::from_row(&row)
+                .inspect_err(|err| error!("post_image_get_by_hash from_row {}", err.to_string()))?;
+
+            if image.state.is_hidden() {
+                return Err(DbPostImageGetByHashErr::NotFound);
+            }
+
+            image
+        };
 
         tx.commit()
             .await
@@ -160,9 +166,8 @@ impl Db {
 async fn test_post_image_get_by_hash() {
     // TODO finish the error testing stuff
 
+    use crate::user_add_with_roles;
     use catsquad_shared::SessionTokenKind;
-
-    use crate::{DbPostUpdateImageAddErr, user_add_with_roles};
     init_log();
 
     let db = Db::test_db(0, "test_post_image_get_by_hash").await;

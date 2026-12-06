@@ -1,15 +1,8 @@
-use std::fmt::Debug;
-
 use catsquad_client::{Client, Response, Sender};
 use catsquad_log::prelude::*;
-use catsquad_shared::{CommentRes, Order, TimeRange};
-use catsquad_web_utils::prelude::*;
-use leptos::{
-    html::{ElementType, Textarea},
-    prelude::*,
-};
-use wasm_bindgen::JsCast;
-use web_sys::{Element, HtmlElement, HtmlTextAreaElement, MutationObserver, MutationRecord};
+use catsquad_shared::{CommentRes, FileImageState, Order, TimeRange};
+use leptos::prelude::*;
+use std::fmt::Debug;
 
 #[derive(Default, Clone, strum::Display, strum::EnumIs)]
 pub enum CommentKind {
@@ -44,7 +37,7 @@ pub struct CommentsApi {
     pub text: RwSignal<String>,
     pub user_username: RwSignal<String>,
     pub user_pfp_hash: RwSignal<i64>,
-    pub user_pfp_proccesed: RwSignal<bool>,
+    pub user_pfp_state: RwSignal<FileImageState>,
     pub show_editor: RwSignal<bool>,
     pub edit_mode: RwSignal<bool>,
     pub err_post: RwSignal<String>,
@@ -60,15 +53,21 @@ pub struct CommentsApi {
 
 impl CommentsApi {
     pub fn new(fetch_count: u32, kind: CommentKind) -> Self {
-        let (replies_count, text, pfp_hash, pfp_proccesed, user_username) = match &kind {
-            CommentKind::Root => (0, String::new(), 0, false, String::new()),
+        let (replies_count, text, pfp_hash, pfp_state, user_username) = match &kind {
+            CommentKind::Root => (
+                0,
+                String::new(),
+                0,
+                FileImageState::default(),
+                String::new(),
+            ),
             CommentKind::Flat { comment, .. }
             | CommentKind::None { comment, .. }
             | CommentKind::Reply { comment, .. } => (
                 comment.replies_count,
                 comment.text.clone(),
                 comment.user_pfp_hash,
-                comment.user_pfp_proccesed,
+                comment.user_pfp_state,
                 comment.user_username.clone(),
             ),
         };
@@ -82,7 +81,7 @@ impl CommentsApi {
             text: RwSignal::new(text),
             user_username: RwSignal::new(user_username),
             user_pfp_hash: RwSignal::new(pfp_hash),
-            user_pfp_proccesed: RwSignal::new(pfp_proccesed),
+            user_pfp_state: RwSignal::new(pfp_state),
             // has_reply_bubble,
             // is_last: RwSignal::new_local(false),
             show_editor: RwSignal::new(false),
@@ -143,13 +142,11 @@ impl CommentsApi {
             return Vec::new();
         }
         let fetch_count = self.fetch_count;
-        let finished = self.finished;
         let last_item = self.items.with_untracked(|v| v.last().cloned());
         let order = Order::OneTwoThree;
         let (time, range) = if let Some(last_item) = last_item {
             (last_item.created_at, TimeRange::More)
         } else {
-            // let time = time_now_ns();
             (time, TimeRange::LessOrEqual)
         };
 
@@ -182,13 +179,11 @@ impl CommentsApi {
             return Vec::new();
         }
         let fetch_count = self.fetch_count;
-        let finished = self.finished;
         let last_item = self.items.with_untracked(|v| v.last().cloned());
         let order = Order::ThreeTwoOne;
         let (time, range) = if let Some(last_item) = last_item {
             (last_item.created_at, TimeRange::Less)
         } else {
-            // let time = time_now_ns();
             (time, TimeRange::LessOrEqual)
         };
 
@@ -198,9 +193,6 @@ impl CommentsApi {
             .await
             .into_json()
             .await;
-        // .get_post_comment(post_key, None, fetch_count, time_range, order, false)
-        // .send_native()
-        // .await;
 
         self.handle_fetch_result(result)
     }
@@ -569,20 +561,10 @@ impl CommentsApi {
 #[cfg(test)]
 pub mod tests {
     use catsquad_api::{TestServer, auth::create_auth_cookie_str};
-    // use crate::{
-    //     api::{shared::post_comment::UserPostComment, tests::ApiTestApp},
-    //     init_owner,
-    //     view::{
-    //         app::hook::api_post_comments::{CommentKind, CommentKind2, CommentsApi, CommentsApi2},
-    //         logger,
-    //         toolbox::prelude::*,
-    //     },
-    // };
     use catsquad_log::prelude::*;
     use catsquad_shared::{PostRes, PostState, uuid_to_str};
     use http::header;
     use leptos::prelude::*;
-    use std::sync::Arc;
 
     use crate::{
         init_owner,
@@ -593,7 +575,6 @@ pub mod tests {
         init_log();
         let owner = init_owner();
 
-        // let owner = Owner::new_root(Some(Arc::new(HydrateSharedContext::new())));
         let mut app = TestServer::new(0, db).await;
 
         let (user1, session_token) = app
@@ -627,35 +608,7 @@ pub mod tests {
 
     #[tokio::test]
     pub async fn hook_comments_api_post() {
-        // println!("hello");
-        // init_log();
-        // let owner = init_owner();
-
-        // let server = catsquad_api::TestServer::new().await;
-        // // let mut app = ApiTestApp::new(10).await;
-
         let mut time = 0_u64;
-        // let mut t = move || {
-        //     time += 1;
-        //     time
-        // };
-
-        // let (user1, session_key1) = server
-        //     .user_add_full("hey", "hey@heyadora.com", "pas$word123456789")
-        //     .await;
-
-        // server
-        //     .inject_header(header::COOKIE, create_auth_cookie_str(session_key1.clone()))
-        //     .await;
-
-        // let post = server
-        //     .client
-        //     .post_add("title1", "cat", "one")
-        //     .send()
-        //     .await
-        //     .into_res()
-        //     .await
-        //     .unwrap();
         let (_owner, server, post) = test_setup("hook_comments_api_post").await;
 
         let hook_root = CommentsApi::new(2, CommentKind::Root);
@@ -861,27 +814,6 @@ pub mod tests {
 
     #[tokio::test]
     pub async fn hook_comments_api_update() {
-        // println!("hello");
-        // init_log();
-        // let _owner = init_owner();
-
-        // let mut app = TestServer::new().await;
-        // let (user1, session_key1) = app
-        //     .user_add_full("hey", "hey@heyadora.com", "pas$word123456789")
-        //     .await;
-
-        // app.inject_header(header::COOKIE, create_auth_cookie_str(session_key1.clone()))
-        //     .await;
-
-        // let post = app
-        //     .client
-        //     .post_add("title1", "cat", "one")
-        //     .send()
-        //     .await
-        //     .into_res()
-        //     .await
-        //     .unwrap();
-
         let (_owner, app, post) = test_setup("hook_comments_api_update").await;
 
         let hook_root = CommentsApi::new(2, CommentKind::Root);
@@ -901,60 +833,37 @@ pub mod tests {
             },
         );
         hook_reply.init(post.id);
-        hook_reply.edit_mode.set(true);
 
-        assert_eq!(hook_reply.text.get_untracked(), "c0");
+        // assert succss edit of reply
+        {
+            hook_reply.edit_mode.set(true);
 
-        hook_reply.update_comment(&app.client, "c0_v2").await;
+            assert_eq!(hook_reply.text.get_untracked(), "c0");
 
-        assert_eq!(hook_reply.text.get_untracked(), "c0_v2");
-        assert_eq!(hook_reply.edit_mode.get_untracked(), false);
+            hook_reply.update_comment(&app.client, "c0_v2").await;
 
-        trace!("WTF");
+            assert_eq!(hook_reply.text.get_untracked(), "c0_v2");
+            assert_eq!(hook_reply.edit_mode.get_untracked(), false);
+        }
+
         let hook_root = CommentsApi::new(2, CommentKind::Root);
-        trace!("WTF1");
         hook_root.init(post.id);
-        trace!("WTF2");
-        hook_root.fetch(2, &app.client).await;
-        trace!("WTF3");
 
-        let items_root = hook_root.items.get_untracked();
-        let c0 = hook_root.items.with_untracked(|v| v[0].clone());
+        // assert fetch
+        {
+            hook_root.fetch(2, &app.client).await;
 
-        assert_eq!(items_root.len(), 1);
-        assert_eq!(c0.text, "c0_v2");
+            let items_root = hook_root.items.get_untracked();
+            let c0 = hook_root.items.with_untracked(|v| v[0].clone());
+
+            assert_eq!(items_root.len(), 1);
+            assert_eq!(c0.text, "c0_v2");
+        }
     }
 
     #[tokio::test]
     pub async fn hook_comments_api_delete() {
-        // println!("hello");
-        // init_log();
-        // let owner = init_owner();
-
-        // let mut app = TestServer::new().await;
-
         let mut time = 0_u64;
-        // let mut t = move || {
-        //     time += 1;
-        //     time
-        // };
-
-        // let (user1, session_key1) = app
-        //     .user_add_full("hey", "hey@heyadora.com", "pas$word123456789")
-        //     .await;
-
-        // app.inject_header(header::COOKIE, create_auth_cookie_str(session_key1.clone()))
-        //     .await;
-        // // app.api.auth_token_overwrite = auth_token.clone();
-
-        // let post = app
-        //     .client
-        //     .post_add("title1", "cat", "one")
-        //     .send()
-        //     .await
-        //     .into_res()
-        //     .await
-        //     .unwrap();
         let (_owner, app, post) = test_setup("hook_comments_api_delete").await;
 
         let hook_root = CommentsApi::new(2, CommentKind::Root);
@@ -1044,23 +953,6 @@ pub mod tests {
         let items_flat = hook_flat.items.get();
         assert_eq!(items_flat.len(), 4);
 
-        // let c0_r0x3 = hook_flat.items.with_untracked(|v| v[3].clone());
-        // let hook_none2 = CommentsApi2::new(
-        //     &app.api,
-        //     2,
-        //     CommentKind2::None {
-        //         parent_items: hook_flat.items,
-        //         parent_replies_count: hook_flat.replies_count,
-        //         comment: c0_r0x3,
-        //     },
-        // );
-        // hook_none2.observe_only(post.id.clone());
-        //
-        // (app.set_time(t()).await, hook_none2.post("c0_r0x4").await);
-        //
-        // let items_flat = hook_flat.items.get();
-        // assert_eq!(items_flat.len(), 5);
-
         {
             let replies_count = hook_flat.replies_count.get_untracked();
             assert_eq!(replies_count, 4);
@@ -1109,44 +1001,14 @@ pub mod tests {
     // #[cfg(test)]
     #[tokio::test]
     pub async fn hook_comments_api_get() {
-        // println!("hello");
-        // init_log();
-        // let owner = init_owner();
-
-        // // let owner = Owner::new_root(Some(Arc::new(HydrateSharedContext::new())));
-        // let mut app = TestServer::new().await;
-
-        // let (user1, session_key1) = app
-        //     .user_add_full("hey", "hey@heyadora.com", "pas$word123456789")
-        //     .await;
-
-        // app.inject_header(header::COOKIE, create_auth_cookie_str(session_key1.clone()))
-        //     .await;
-
-        // let post = app
-        //     .client
-        //     .post_add("title1", "cat", "one")
-        //     .send()
-        //     .await
-        //     .into_res()
-        //     .await
-        //     .unwrap();
         let (_owner, app, post) = test_setup("hook_comments_api_get").await;
 
         let hook_root = CommentsApi::new(2, CommentKind::Root);
         hook_root.post_key.set_value(post.id);
 
-        // (app.set_time(0).await, hook_root.post("comment0").await);
-        // let comment0 = hook_root.items.with_untracked(|v| v[0].clone());
-
         let mut time = 0_u64;
-        // let mut get_time = move || {
-        //     time += 1;
-        //     time
-        // };
 
         let fn_comment_add = async |parent: i64, text: &str| {
-            // app.state.set_time(get_time()).await;
             app.client
                 .comment_add(post.id, parent, text)
                 .send()
@@ -1156,15 +1018,8 @@ pub mod tests {
                 .unwrap()
         };
 
-        // let comment0 = app
-        //     .client
-        //     .comment_add(post.key.clone(), String::new(), "wowza".to_string())
-        //     .send()
-        //     .await
-        //     .into_res()
-        //     .await
-        //     .unwrap();
-        //
+        // add comments
+        {}
         time += 1;
         app.state.set_time(time);
         let comment0 = fn_comment_add(0, "comment0").await;
@@ -1231,48 +1086,47 @@ pub mod tests {
         app.state.set_time(time);
         let comment3 = fn_comment_add(0, "comment3").await;
 
-        let replies_count = hook_root.replies_count.get_untracked();
-        assert_eq!(replies_count, 0);
+        // assert root first fetch
+        {
+            let replies_count = hook_root.replies_count.get_untracked();
+            assert_eq!(replies_count, 0);
 
-        hook_root.fetch(time, &app.client).await;
+            hook_root.fetch(time, &app.client).await;
 
-        let post_comments = hook_root.items.get_untracked();
-        let replies_count = hook_root.replies_count.get_untracked();
+            let post_comments = hook_root.items.get_untracked();
+            let replies_count = hook_root.replies_count.get_untracked();
 
-        assert_eq!(replies_count, 0);
-        assert_eq!(post_comments.len(), 2);
-        assert_eq!(post_comments[0], comment3);
-        assert_eq!(post_comments[1], comment2);
+            assert_eq!(replies_count, 0);
+            assert_eq!(post_comments.len(), 2);
+            assert_eq!(post_comments[0], comment3);
+            assert_eq!(post_comments[1], comment2);
+        }
 
-        hook_root.fetch(time, &app.client).await;
+        // assert root second fetch
+        {
+            hook_root.fetch(time, &app.client).await;
 
-        let post_comments = hook_root.items.get_untracked();
-        assert_eq!(post_comments.len(), 4);
-        assert_eq!(post_comments[0], comment3);
-        assert_eq!(post_comments[1], comment2);
-        assert_eq!(post_comments[2], comment1);
-        assert_eq!(post_comments[3].id, comment0.id);
+            let post_comments = hook_root.items.get_untracked();
+            assert_eq!(post_comments.len(), 4);
+            assert_eq!(post_comments[0], comment3);
+            assert_eq!(post_comments[1], comment2);
+            assert_eq!(post_comments[2], comment1);
+            assert_eq!(post_comments[3].id, comment0.id);
 
-        let comment4 = fn_comment_add(0, "comment4").await;
-        // let comment4 = app
-        //     .add_post_comment(
-        //         4,
-        //         &auth_token,
-        //         post.key.clone(),
-        //         None,
-        //         "comment4".to_string(),
-        //     )
-        //     .await
-        //     .unwrap();
+            let _comment4 = fn_comment_add(0, "comment4").await;
+        }
 
-        hook_root.fetch(time, &app.client).await;
+        // assert root third fetch
+        {
+            hook_root.fetch(time, &app.client).await;
 
-        let post_comments = hook_root.items.get_untracked();
-        assert_eq!(post_comments.len(), 4);
-        assert_eq!(post_comments[0], comment3);
-        assert_eq!(post_comments[1], comment2);
-        assert_eq!(post_comments[2], comment1);
-        assert_eq!(post_comments[3].id, comment0.id);
+            let post_comments = hook_root.items.get_untracked();
+            assert_eq!(post_comments.len(), 4);
+            assert_eq!(post_comments[0], comment3);
+            assert_eq!(post_comments[1], comment2);
+            assert_eq!(post_comments[2], comment1);
+            assert_eq!(post_comments[3].id, comment0.id);
+        }
 
         let hook_comment = CommentsApi::new(
             2,
@@ -1285,23 +1139,29 @@ pub mod tests {
         );
         hook_comment.post_key.set_value(post.id);
 
-        hook_comment.fetch(time, &app.client).await;
-        let comment0_replies = hook_comment.items.get_untracked();
+        // assert comment replies first fetch
+        {
+            hook_comment.fetch(time, &app.client).await;
+            let comment0_replies = hook_comment.items.get_untracked();
 
-        assert_eq!(comment0_replies.len(), 2);
-        assert_eq!(comment0_replies[0].id, comment0_reply0.id);
-        assert_eq!(comment0_replies[0].replies_count, 4);
-        assert_eq!(comment0_replies[1], comment0_reply1);
+            assert_eq!(comment0_replies.len(), 2);
+            assert_eq!(comment0_replies[0].id, comment0_reply0.id);
+            assert_eq!(comment0_replies[0].replies_count, 4);
+            assert_eq!(comment0_replies[1], comment0_reply1);
+        }
 
-        hook_comment.fetch(time, &app.client).await;
-        let comment0_replies = hook_comment.items.get_untracked();
+        // assert comment replies second fetch
+        {
+            hook_comment.fetch(time, &app.client).await;
+            let comment0_replies = hook_comment.items.get_untracked();
 
-        assert_eq!(comment0_replies.len(), 4);
-        assert_eq!(comment0_replies[0].id, comment0_reply0.id);
-        assert_eq!(comment0_replies[0].replies_count, 4);
-        assert_eq!(comment0_replies[1], comment0_reply1);
-        assert_eq!(comment0_replies[2], comment0_reply2);
-        assert_eq!(comment0_replies[3], comment0_reply3);
+            assert_eq!(comment0_replies.len(), 4);
+            assert_eq!(comment0_replies[0].id, comment0_reply0.id);
+            assert_eq!(comment0_replies[0].replies_count, 4);
+            assert_eq!(comment0_replies[1], comment0_reply1);
+            assert_eq!(comment0_replies[2], comment0_reply2);
+            assert_eq!(comment0_replies[3], comment0_reply3);
+        }
 
         let hook_reply = CommentsApi::new(
             2,
@@ -1314,28 +1174,29 @@ pub mod tests {
         );
         hook_reply.post_key.set_value(post.id);
 
-        // trace!("yo yo yo yo did u run or no");
-        hook_reply.fetch(time, &app.client).await;
-        let comment0_reply0_replies = hook_reply.items.get_untracked();
-        // trace!("WHAT THE F*CK: {comment0_reply0_replies:#?}");
-        // hook_reply.items.update(|v| {
-        //     trace!("WHAT THE F*CK 2: {v:#?}");
-        // });
+        // assert comment reply replies first fetch
+        {
+            hook_reply.fetch(time, &app.client).await;
+            let comment0_reply0_replies = hook_reply.items.get_untracked();
 
-        assert_eq!(comment0_reply0_replies.len(), 2);
-        assert_eq!(comment0_reply0_replies[0].id, comment0_reply0_reply0.id);
-        assert_eq!(comment0_reply0_replies[0].replies_count, 1);
-        assert_eq!(comment0_reply0_replies[1], comment0_reply0_reply1);
+            assert_eq!(comment0_reply0_replies.len(), 2);
+            assert_eq!(comment0_reply0_replies[0].id, comment0_reply0_reply0.id);
+            assert_eq!(comment0_reply0_replies[0].replies_count, 1);
+            assert_eq!(comment0_reply0_replies[1], comment0_reply0_reply1);
+        }
 
-        hook_reply.fetch(time, &app.client).await;
-        let comment0_reply0_replies = hook_reply.items.get_untracked();
+        // assert comment reply replies second fetch
+        {
+            hook_reply.fetch(time, &app.client).await;
+            let comment0_reply0_replies = hook_reply.items.get_untracked();
 
-        assert_eq!(comment0_reply0_replies.len(), 4);
-        assert_eq!(comment0_reply0_replies[0].id, comment0_reply0_reply0.id);
-        assert_eq!(comment0_reply0_replies[0].replies_count, 1);
-        assert_eq!(comment0_reply0_replies[1], comment0_reply0_reply1);
-        assert_eq!(comment0_reply0_replies[2], comment0_reply0_reply2);
-        assert_eq!(comment0_reply0_replies[3], comment0_reply0_reply3);
+            assert_eq!(comment0_reply0_replies.len(), 4);
+            assert_eq!(comment0_reply0_replies[0].id, comment0_reply0_reply0.id);
+            assert_eq!(comment0_reply0_replies[0].replies_count, 1);
+            assert_eq!(comment0_reply0_replies[1], comment0_reply0_reply1);
+            assert_eq!(comment0_reply0_replies[2], comment0_reply0_reply2);
+            assert_eq!(comment0_reply0_replies[3], comment0_reply0_reply3);
+        }
 
         let hook_flat = CommentsApi::new(
             2,
@@ -1346,128 +1207,67 @@ pub mod tests {
                 comment: comment0_reply0_reply0.clone(),
             },
         );
+
         hook_flat.post_key.set_value(post.id);
 
-        trace!("comment0_reply0_reply0 {comment0_reply0_reply0:#?}");
+        // assert comment reply reply replies first fetch
+        {
+            let replies_count = hook_flat.replies_count.get_untracked();
+            assert_eq!(replies_count, 0);
 
-        let replies_count = hook_flat.replies_count.get_untracked();
-        assert_eq!(replies_count, 0);
+            hook_flat.fetch(time, &app.client).await;
 
-        hook_flat.fetch(time, &app.client).await;
+            let comment0_reply0_reply0_replies = hook_flat.items.get_untracked();
+            let replies_count = hook_flat.replies_count.get_untracked();
 
-        let comment0_reply0_reply0_replies = hook_flat.items.get_untracked();
-        let replies_count = hook_flat.replies_count.get_untracked();
-        trace!("comment0_reply0_reply0_replies {comment0_reply0_reply0_replies:#?}");
+            assert_eq!(replies_count, 2);
+            assert_eq!(comment0_reply0_reply0_replies.len(), 2);
+            assert_eq!(
+                comment0_reply0_reply0_replies[0].id,
+                comment0_reply0_times_3.id
+            );
+            assert_eq!(
+                comment0_reply0_reply0_replies[1].id,
+                comment0_reply0_times_4.id
+            );
+        }
 
-        assert_eq!(replies_count, 2);
-        assert_eq!(comment0_reply0_reply0_replies.len(), 2);
-        assert_eq!(
-            comment0_reply0_reply0_replies[0].id,
-            comment0_reply0_times_3.id
-        );
-        assert_eq!(
-            comment0_reply0_reply0_replies[1].id,
-            comment0_reply0_times_4.id
-        );
+        // assert comment reply reply replies second fetch
+        {
+            hook_flat.fetch(time, &app.client).await;
+            let comment0_reply0_reply0_replies = hook_flat.items.get_untracked();
+            let replies_count = hook_flat.replies_count.get_untracked();
 
-        hook_flat.fetch(time, &app.client).await;
-        let comment0_reply0_reply0_replies = hook_flat.items.get_untracked();
-        let replies_count = hook_flat.replies_count.get_untracked();
+            assert_eq!(replies_count, 4);
+            assert_eq!(comment0_reply0_reply0_replies.len(), 4);
+            assert_eq!(
+                comment0_reply0_reply0_replies[0].id,
+                comment0_reply0_times_3.id
+            );
+            assert_eq!(
+                comment0_reply0_reply0_replies[1].id,
+                comment0_reply0_times_4.id
+            );
+            assert_eq!(
+                comment0_reply0_reply0_replies[2].id,
+                comment0_reply0_times_5.id
+            );
+            assert_eq!(
+                comment0_reply0_reply0_replies[3].id,
+                comment0_reply0_times_6.id
+            );
+            assert_eq!(hook_flat.finished.get_untracked(), false);
+        }
 
-        assert_eq!(replies_count, 4);
-        assert_eq!(comment0_reply0_reply0_replies.len(), 4);
-        assert_eq!(
-            comment0_reply0_reply0_replies[0].id,
-            comment0_reply0_times_3.id
-        );
-        assert_eq!(
-            comment0_reply0_reply0_replies[1].id,
-            comment0_reply0_times_4.id
-        );
-        assert_eq!(
-            comment0_reply0_reply0_replies[2].id,
-            comment0_reply0_times_5.id
-        );
-        assert_eq!(
-            comment0_reply0_reply0_replies[3].id,
-            comment0_reply0_times_6.id
-        );
-        assert_eq!(hook_flat.finished.get_untracked(), false);
+        // assert finished
+        {
+            hook_flat.fetch(time, &app.client).await;
+            let comment0_reply0_reply0_replies = hook_flat.items.get_untracked();
 
-        hook_flat.fetch(time, &app.client).await;
-        let comment0_reply0_reply0_replies = hook_flat.items.get_untracked();
-
-        assert_eq!(comment0_reply0_reply0_replies.len(), 4);
-        assert_eq!(hook_flat.finished.get_untracked(), true);
-
-        // let (mut browser, mut handler) =
-        // Browser::launch(BrowserConfig::builder().with_head().build().unwrap())
-        //     .await
-        //     .unwrap();
-        // let mut rt = tokio::runtime::Builder::new_current_thread()
-        //     .enable_time()
-        //     .enable_io()
-        //     .build()
-        //     .unwrap();
-        // rt.block_on(async {
-        // });
+            assert_eq!(comment0_reply0_reply0_replies.len(), 4);
+            assert_eq!(hook_flat.finished.get_untracked(), true);
+        }
     }
-
-    // #[tokio::test]
-    // pub fn comments_hook() {
-    //     console_error_panic_hook::set_once();
-    //     logger::simple_web_logger_init();
-    //     tracing::debug!("yo wtf");
-    //     debug!("hello");
-
-    //     stringify!({
-    //         let list_root = Vec::<UserPostComment>::new();
-    //         let list_normal = Vec::<UserPostComment>::new();
-    //         let list_reply = Vec::<UserPostComment>::new();
-    //         let list_reply2 = Vec::<UserPostComment>::new();
-    //         let list_flat = Vec::<UserPostComment>::new();
-    //         let list_flat1 = Vec::<UserPostComm>::new();
-    //     });
-
-    //     //init_test_log();
-    //     // leptos::mount::hydrate_body(App);
-    //     // _ = Executor::init_wasm_bindgen();
-    //     // let owner = Owner::new_root(Some(Arc::new(HydrateSharedContext::new())));
-    //     //
-    //     // let api = CommentsApi::new(CommentKind::Root);
-    //     // api.fetch_btm();
-    //     //
-    //     // let list_root = Vec::<UserPostComment>::new();
-    //     // let list_normal = Vec::<UserPostComment>::new();
-    //     // let list_reply = Vec::<UserPostComment>::new();
-    //     // let list_reply2 = Vec::<UserPostComment>::new();
-    //     // let list_flat = Vec::<UserPostComment>::new();
-
-    //     // let result = Command::new("cargo")
-    //     //     .args([
-    //     //         "build",
-    //     //         "--package=artbounty",
-    //     //         "--lib",
-    //     //         "--target=wasm32-unknown-unknown",
-    //     //         "--features=hydrate",
-    //     //         "--profile",
-    //     //         "wasm-debug",
-    //     //     ])
-    //     //     .output()
-    //     //     .await
-    //     //     .expect("failed to execute process");
-    //     // debug!("{result:#?}");
-
-    //     // let a = Command::new();
-
-    //     // let a = RwSignal::new(0);
-
-    //     // a.set(69);
-
-    //     // println!("yoyyo");
-
-    //     // trace!("hello {}", a.get_untracked());
-    // }
 
     // TODO add error test
 }

@@ -1,6 +1,5 @@
 use crate::{
-    api::user_update_pfp::remove_images,
-    proccess_images::{storage_file_path, tmp_file_path},
+    process_images::{storage_file_path, tmp_file_path},
     state::AppState,
 };
 use anyhow::anyhow;
@@ -11,10 +10,10 @@ use axum::{
     response::IntoResponse,
 };
 use bytes::Bytes;
-use catsquad_db::{DbPostUpdateImageAddErr, DbUser, DbUserGet};
+use catsquad_db::{DbPostUpdateImageAddErr, DbUserGet};
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    FileImage, FileImageAddErr, POST_UPDATE_IMAGE_ADD_PARAMS_FIELD_POST_ID, PostState,
+    FileImage, FileImageAddErr, FileImageState, POST_UPDATE_IMAGE_ADD_PARAMS_FIELD_POST_ID,
     PostUpdateImageAddErr, PostUpdateImageAddParams, PostUpdateImageAddRes,
     SUPPORTED_IMAGE_EXTENSIONS, i64_to_str,
 };
@@ -444,7 +443,7 @@ pub async fn post_update_image_add(
         let image = FileImage {
             extension: image.extension,
             hash: image.saved_image.hash,
-            proccesed: false, // TODO this might not be true, if image already existed
+            state: FileImageState::default(), // TODO this might not be true, if image already existed
             size_bytes: image.saved_image.size_bytes,
             width: image.width,
             height: image.height,
@@ -516,7 +515,7 @@ mod test_utils {
 
     use crate::{
         TestServer, auth::create_auth_cookie_str, get_file_hash_for_testing_by_path,
-        proccess_images::storage_file_path,
+        process_images::storage_file_path,
     };
     use axum::http::header;
     use catsquad_shared::{self as cs, PostUpdateImageAddRes, Uuid, i64_to_str, uuid_to_str};
@@ -557,8 +556,11 @@ mod test_utils {
     }
 }
 
+#[cfg(test)]
 #[tokio::test]
 async fn test_api_post_update_image_add() {
+    use catsquad_shared::PostState;
+
     init_log();
 
     let server = crate::TestServer::new(0, "test_api_post_update_file_add").await;
@@ -680,7 +682,7 @@ async fn test_api_post_update_image_add() {
         assert_eq!(image.extension, "png");
         assert_eq!(image.size_bytes, input1_img.size);
         assert_eq!(image.hash, input1_img.hash);
-        assert_eq!(image.proccesed, false);
+        assert_eq!(image.state, FileImageState::default());
         assert!(input1_img.storage_path.exists());
         assert!(!input1_img.thumbnail_path.exists());
         assert!(!input2_img.storage_path.exists());

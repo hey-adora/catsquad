@@ -171,7 +171,7 @@ async fn test_api_post_remove() {
     {
         use catsquad_db::DbFileImageGetByHashErr;
 
-        use crate::proccess_images::proccess_images_all;
+        use crate::process_images::proccess_images_all;
 
         let img1 = server
             .state

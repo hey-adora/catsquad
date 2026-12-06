@@ -1,7 +1,7 @@
 use std::fmt::Display;
 
 use crate::{
-    MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, MAX_USERNAME_LENGTH, MIN_EMAIL_LENGTH,
+    FileImageState, MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, MAX_USERNAME_LENGTH, MIN_EMAIL_LENGTH,
     MIN_PASSWORD_LENGTH, MIN_USERNAME_LENGTH, RoleValue, Uuid,
 };
 use anyhow::anyhow;
@@ -16,7 +16,7 @@ pub const USER_STATE_SUSPENDED: &str = "suspended";
 //     // pub key: i64,
 //     pub username: String,
 //     pub pfp_hash: i64,
-//     pub pfp_proccesed: bool,
+//     pub pfp_state: bool,
 //     pub support: String,
 //     pub aboutme: String,
 //     pub created_at: u64,
@@ -27,7 +27,7 @@ pub struct SensitiveUserRes {
     // pub key: i64,
     pub username: String,
     pub pfp_hash: i64,
-    pub pfp_proccesed: bool,
+    pub pfp_state: FileImageState,
     pub roles_ids: Vec<i64>,
     pub roles_values: Vec<String>,
     pub max_storage_bytes: u32, // TODO add max per image and add that to UI

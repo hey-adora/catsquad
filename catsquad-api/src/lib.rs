@@ -6,7 +6,8 @@ pub mod assets;
 pub mod state;
 
 pub mod auth;
-pub mod proccess_images;
+pub mod process_images;
+pub mod scan_images;
 pub mod utils;
 // pub mod validation;
 // pub mod web;

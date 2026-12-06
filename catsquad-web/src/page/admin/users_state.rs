@@ -667,7 +667,7 @@ async fn test_user_state_remove_all() {
                 .await;
         }
 
-        user_state.param_search_query.set("prime__ %".to_string());
+        user_state.param_search_query.set("%prime__ %".to_string());
         user_state.get_rows().await;
         assert_eq!(user_state.users.with_untracked(|v| v.len()), 2);
 

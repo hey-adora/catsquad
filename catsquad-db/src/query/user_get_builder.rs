@@ -4,7 +4,8 @@ use crate::{
 };
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    ROLE_VALUE_PERMISSION_SEE_HIDDEN, SessionTokenKind, UserState, Uuid, contains_perms_or_is_root,
+    FileImageState, ROLE_VALUE_PERMISSION_SEE_HIDDEN, SessionTokenKind, UserState, Uuid,
+    contains_perms_or_is_root,
 };
 use sqlx::AssertSqlSafe;
 
@@ -52,6 +53,32 @@ impl Db {
         let email = email.into();
         let session_token_is_empty = u128::from_be_bytes(session_token) == 0;
 
+        // TODO maybe use enum
+
+        // check if params provided are correct
+        {
+            match (
+                email.is_empty(),
+                username.is_empty(),
+                session_token_is_empty,
+            ) {
+                (true, false, true) => (),
+                (true, true, false) => (),
+                (false, true, true) => (),
+                (true, true, true) => {
+                    return Err(DbUserGetBuilderErr::NotFound);
+                }
+                _ => {
+                    error!(
+                        "only email or only username or only session_token can by provided, current input: {} {} {:?}",
+                        email, username, session_token
+                    );
+
+                    return Err(DbUserGetBuilderErr::InvalidInput);
+                }
+            }
+        }
+
         let mut tx = pool
             .begin()
             .await
@@ -78,7 +105,7 @@ impl Db {
                 match user_username.is_empty() {
                     true => ("", "", "false as user_followed"),
                     false => (
-                        "JOIN users my_user ON $2 = my_user.user_username",
+                        "JOIN users my_user ON $4 = my_user.user_username",
                         "LEFT JOIN follow ON follower_user_id=my_user.user_id AND following_user_id=target_user.user_id",
                         "coalesce(follow_id > 0, false) as user_followed",
                     ),
@@ -93,7 +120,7 @@ impl Db {
 
             let q_where_email = 'a: {
                 if !email.is_empty() {
-                    break 'a "target_user.user_email = $1";
+                    break 'a "target_user.user_email = $3";
                 }
                 ""
             };
@@ -107,7 +134,7 @@ impl Db {
 
             let q_where_session = 'a: {
                 if !session_token_is_empty {
-                    break 'a "session_token = $1";
+                    break 'a "session_token = $2";
                 }
                 ""
             };
@@ -128,7 +155,7 @@ impl Db {
                     target_user.user_likes_count as user_likes_count,
                     target_user.user_followers_count as user_followers_count,
                     target_user.user_following_count as user_following_count,
-                    coalesce(image_processed, false) as user_pfp_image_proccesed,
+                    coalesce(image_state, $5) as user_pfp_image_state,
                     target_user.user_used_storage_bytes as user_used_storage_bytes,
                     target_user.user_max_storage_per_file_bytes as user_max_storage_per_file_bytes,
                     target_user.user_max_storage_bytes as user_max_storage_bytes,
@@ -149,33 +176,14 @@ impl Db {
             );
 
             let query = AssertSqlSafe(query_str.as_str());
-            let mut builder = sqlx::query_as(query);
-
-            // TODO maybe use enum
-            match (
-                email.is_empty(),
-                username.is_empty(),
-                session_token_is_empty,
-            ) {
-                (true, false, true) => builder = builder.bind(username),
-                (true, true, false) => builder = builder.bind(XUuid(session_token)),
-                (false, true, true) => builder = builder.bind(email),
-                (true, true, true) => {
-                    return Err(DbUserGetBuilderErr::NotFound);
-                }
-                _ => {
-                    error!(
-                        "only email or only username or only session_token can by provided, current input: {} {} {:?}",
-                        email, username, session_token
-                    );
-
-                    return Err(DbUserGetBuilderErr::InvalidInput);
-                }
-            }
-            if !user_username.is_empty() {
-                builder = builder.bind(&user_username);
-            }
-            let result = builder.fetch_one(&mut *tx).await;
+            let result = sqlx::query_as(query)
+                .bind(username)
+                .bind(XUuid(session_token))
+                .bind(email)
+                .bind(&user_username)
+                .bind(FileImageState::default().as_str())
+                .fetch_one(&mut *tx)
+                .await;
 
             debug!("{query_str}\n{result:#?}");
 
@@ -237,6 +245,7 @@ impl Db {
 #[tokio::test]
 async fn test_user_get_builder() {
     use crate::user_add_with_roles;
+    use catsquad_shared::FileImageState;
 
     init_log();
 
@@ -411,7 +420,7 @@ async fn test_user_get_builder() {
 
         assert_eq!(user.email, "hey2@hey.com");
         assert_eq!(user.pfp_image_hash, 0);
-        assert_eq!(user.pfp_image_proccesed, false);
+        assert_eq!(user.pfp_image_state, FileImageState::default());
 
         db.user_update_pfp(0, "hey2", async move |_, _| {}, 10, 666, "webp", 10, 10)
             .await
@@ -423,9 +432,11 @@ async fn test_user_get_builder() {
             .unwrap();
         assert_eq!(user.email, "hey2@hey.com");
         assert_eq!(user.pfp_image_hash, 666);
-        assert_eq!(user.pfp_image_proccesed, false);
+        assert_eq!(user.pfp_image_state, FileImageState::default());
 
-        db.file_image_update_proccsed(0, 666).await.unwrap();
+        db.file_image_update_state(0, 666, FileImageState::Active)
+            .await
+            .unwrap();
 
         let user = db
             .user_get_builder(SessionTokenKind::None, 0_u128.to_be_bytes(), "hey2", "")
@@ -433,6 +444,6 @@ async fn test_user_get_builder() {
             .unwrap();
         assert_eq!(user.email, "hey2@hey.com");
         assert_eq!(user.pfp_image_hash, 666);
-        assert_eq!(user.pfp_image_proccesed, true);
+        assert_eq!(user.pfp_image_state, FileImageState::Active);
     }
 }

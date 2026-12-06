@@ -1,4 +1,4 @@
-use crate::{Order, TimeRange, ToForm};
+use crate::{FileImageState, Order, TimeRange, ToForm};
 use catsquad_log::prelude::*;
 
 pub const LINK_API_USER_SEARCH: &str = "/api/users";
@@ -20,7 +20,7 @@ pub struct UserSearchRes {
     pub roles_ids: Vec<i64>,
     pub email: String,
     pub pfp_hash: i64,
-    pub pfp_proccesed: bool,
+    pub pfp_state: FileImageState,
     pub likes: u32,
     pub following: u32,
     pub followers: u32,

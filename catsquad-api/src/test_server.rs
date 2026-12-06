@@ -1,6 +1,6 @@
 use crate::{
     auth::{auth_optional_middleware, create_auth_cookie_str},
-    proccess_images::storage_file_path,
+    process_images::storage_file_path,
     promote_admin,
     server::app,
     state::AppState,
@@ -108,7 +108,7 @@ impl TestServer {
     pub async fn create_img_input(&self, i: usize) -> TestImg {
         use crate::get_file_hash_for_testing_by_path;
         use crate::get_file_size;
-        use crate::proccess_images::thumbnail_file_path;
+        use crate::process_images::thumbnail_file_path;
         use catsquad_log::prelude::*;
         use catsquad_seed::create_img;
 

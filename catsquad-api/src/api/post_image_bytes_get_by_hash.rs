@@ -1,7 +1,7 @@
 use crate::{
     api::user_pfp_get_bytes::img_or_json_result,
     auth::SessionTokenV2,
-    proccess_images::{storage_file_path, thumbnail_file_path},
+    process_images::{storage_file_path, thumbnail_file_path},
     state::AppState,
 };
 use axum::{
@@ -61,9 +61,6 @@ pub async fn get_file_image(
         let hash_str = i64_to_str(image.hash);
 
         let (file_extension, path) = if thumbnail {
-            if !image.processed {
-                return Err(PostImageBytesGetByHashErr::FileNotFound);
-            }
             let extension = FILE_IMAGE_THUMBNAIL_EXTENSION.to_string();
             let path = thumbnail_file_path(storage_path, hash_str);
 
@@ -131,10 +128,13 @@ mod test_utils {
 #[tokio::test]
 async fn test_api_post_image_bytes_by_hash() {
     use crate::get_file_hash_for_testing_by_path;
+    use crate::process_images::proccess_images_all;
+    use crate::scan_images::scan_images_all;
     use catsquad_shared::PostState;
 
     init_log();
     let server = crate::TestServer::new(0, "test_api_post_image_bytes_by_hash").await;
+    let storage_path = server.state.get_storage_path().await;
 
     let (_user1, session_key1) = server
         .user_add_full("prime", "prime@heyadora.com", "1234567890111GGd11$")
@@ -147,34 +147,65 @@ async fn test_api_post_image_bytes_by_hash() {
 
     let file_hash = get_file_hash_for_testing_by_path("../assets/favicon.ico").await;
 
-    let result = server
-        .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
-        .await;
-    assert!(matches!(
-        result,
-        Err(PostImageBytesGetByHashErr::FileNotFound)
-    ));
+    // assert error
+    {
+        let result = server
+            .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
+            .await;
+        assert!(matches!(
+            result,
+            Err(PostImageBytesGetByHashErr::FileNotFound)
+        ));
 
-    server
-        .post_update_state(post1.id, PostState::Active, session_key1)
-        .await
-        .unwrap();
+        server
+            .post_update_state(post1.id, PostState::Active, session_key1)
+            .await
+            .unwrap();
 
-    let result = server
-        .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
-        .await;
-    assert!(matches!(
-        result,
-        Err(PostImageBytesGetByHashErr::FileNotFound)
-    ));
+        let result = server
+            .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
+            .await;
+        assert!(matches!(
+            result,
+            Err(PostImageBytesGetByHashErr::FileNotFound)
+        ));
 
-    let _result = server
-        .post_update_image_add(post1.id, &["../assets/favicon.ico"], session_key1)
-        .await
-        .unwrap();
+        let _result = server
+            .post_update_image_add(post1.id, &["../assets/favicon.ico"], session_key1)
+            .await
+            .unwrap();
 
-    let _result = server
-        .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
-        .await
-        .unwrap();
+        let result = server
+            .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(PostImageBytesGetByHashErr::FileNotFound)
+        ));
+
+        proccess_images_all(0, server.state.db.clone(), storage_path.clone(), 1280)
+            .await
+            .unwrap();
+
+        let result = server
+            .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
+            .await;
+
+        assert!(matches!(
+            result,
+            Err(PostImageBytesGetByHashErr::FileNotFound)
+        ));
+    }
+
+    // assert success
+    {
+        scan_images_all(0, server.state.db.clone()).await.unwrap();
+
+        let result = server
+            .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
+            .await;
+
+        assert!(matches!(result, Ok(_)));
+    }
 }

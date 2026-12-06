@@ -7,8 +7,8 @@ use crate::{
 };
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    Order, PostState, ROLE_VALUE_PERMISSION_SEE_HIDDEN, SessionTokenKind, TimeRange,
-    USER_STATE_ALL, USER_STATE_SHOW_ON, UserState, contains_perms_or_is_root,
+    FileImageState, Order, PostState, ROLE_VALUE_PERMISSION_SEE_HIDDEN, SessionTokenKind,
+    TimeRange, USER_STATE_ALL, USER_STATE_SHOW_ON, UserState, contains_perms_or_is_root,
 };
 use sqlx::AssertSqlSafe;
 
@@ -165,7 +165,7 @@ impl Db {
                     comment_user_id,
                     user_username as comment_user_username,
                     user_pfp_image_hash as comment_user_pfp_hash,
-                    coalesce(image_processed, false) as comment_user_pfp_proccesed,
+                    coalesce(image_state, $6) as comment_user_pfp_state,
                     comment_post_id,
                     comment_replies_count,
                     comment_parents,
@@ -189,6 +189,7 @@ impl Db {
                 .bind(limit as i64)
                 .bind(post_id)
                 .bind(show_user_state)
+                .bind(FileImageState::default().as_str())
                 .fetch_all(pool)
                 .await;
 

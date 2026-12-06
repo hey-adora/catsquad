@@ -1,5 +1,6 @@
 use crate::{Db, DbFileImage, DbImageKind, XTimestamp};
 use catsquad_log::prelude::*;
+use catsquad_shared::FileImageState;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbPostUpdateImageAddErr {
@@ -218,7 +219,7 @@ impl Db {
             size_bytes: file_size,
             used_count: image_used_count,
             kind: DbImageKind::Post.as_str().to_string(),
-            processed: false,
+            state: FileImageState::default(),
             width: file_width,
             height: file_height,
             modified_at: time,
@@ -305,7 +306,7 @@ async fn test_post_update_file_add() {
         assert_eq!(post_img1.extension, "png");
         assert_eq!(post_img1.size_bytes, 5);
         assert_eq!(post_img1.kind, DbImageKind::Post.as_str());
-        assert_eq!(post_img1.processed, false);
+        assert_eq!(post_img1.state, FileImageState::default());
         assert_eq!(post_img1.used_count, 1);
         assert_eq!(post_img1.width, 10);
         assert_eq!(post_img1.height, 8);

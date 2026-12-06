@@ -1,5 +1,6 @@
 use crate::{Db, DbImageKind, XTimestamp};
 use catsquad_log::prelude::*;
+use catsquad_shared::FileImageState;
 use sqlx::{PgConnection, Postgres, Transaction};
 
 impl Db {
@@ -51,9 +52,10 @@ impl Db {
                     image_width,
                     image_height,
                     image_modified_at,
-                    image_created_at
+                    image_created_at,
+                    image_state
                 )
-                VALUES ( $1, $2, $3, $4, $5, $6, $7, $7 )
+                VALUES ( $1, $2, $3, $4, $5, $6, $7, $7, $8 )
             ";
 
                 let result = sqlx::query(query)
@@ -64,6 +66,7 @@ impl Db {
                     .bind(file_width as i64)
                     .bind(file_height as i64)
                     .bind(XTimestamp(time as i64))
+                    .bind(FileImageState::default().as_str())
                     .execute(&mut *tx)
                     .await;
 

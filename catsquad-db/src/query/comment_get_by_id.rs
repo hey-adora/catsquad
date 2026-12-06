@@ -1,5 +1,6 @@
 use crate::{Db, DbComment};
 use catsquad_log::prelude::*;
+use catsquad_shared::FileImageState;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbCommentGetByIdErr {
@@ -22,7 +23,7 @@ impl Db {
                                 comment_user_id,
                                 user_username as comment_user_username,
                                 user_pfp_image_hash as comment_user_pfp_hash,
-                                coalesce(image_processed, false) as comment_user_pfp_proccesed,
+                                coalesce(image_state, $2) as comment_user_pfp_state,
                                 comment_post_id,
                                 comment_replies_count,
                                 comment_parents,
@@ -36,7 +37,11 @@ impl Db {
 
         trace!("about to run {query}");
 
-        let result = sqlx::query_as(query).bind(comment_id).fetch_one(pool).await;
+        let result = sqlx::query_as(query)
+            .bind(comment_id)
+            .bind(FileImageState::default().as_str())
+            .fetch_one(pool)
+            .await;
 
         let comment = match result {
             Ok(v) => v,
@@ -57,7 +62,7 @@ impl Db {
 #[tokio::test]
 async fn test_comment_get_by_id() {
     use crate::user_add_for_testing;
-    use catsquad_shared::PostState;
+    use catsquad_shared::{FileImageState, PostState};
 
     init_log();
     let db = Db::test_db(0, "test_comment_get_by_id").await;
@@ -81,7 +86,7 @@ async fn test_comment_get_by_id() {
 
     assert_eq!(result.id, result.id);
     assert_eq!(result.user_pfp_hash, 0);
-    assert_eq!(result.user_pfp_proccesed, false);
+    assert_eq!(result.user_pfp_state, FileImageState::default());
 
     db.user_update_pfp(
         0,
@@ -100,13 +105,15 @@ async fn test_comment_get_by_id() {
 
     assert_eq!(result.id, result.id);
     assert_eq!(result.user_pfp_hash, 666);
-    assert_eq!(result.user_pfp_proccesed, false);
+    assert_eq!(result.user_pfp_state, FileImageState::default());
 
-    db.file_image_update_proccsed(0, 666).await.unwrap();
+    db.file_image_update_state(0, 666, FileImageState::Active)
+        .await
+        .unwrap();
 
     let result = db.comment_get_by_id(comment1.id).await.unwrap();
 
     assert_eq!(result.id, result.id);
     assert_eq!(result.user_pfp_hash, 666);
-    assert_eq!(result.user_pfp_proccesed, true);
+    assert_eq!(result.user_pfp_state, FileImageState::Active);
 }

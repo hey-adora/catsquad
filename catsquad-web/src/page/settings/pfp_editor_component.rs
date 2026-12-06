@@ -9,7 +9,7 @@ use web_sys::HtmlInputElement;
 pub fn PfpEditor() -> impl IntoView {
     let page = PageState::get();
     let pfp_state =
-        UserPfpState::new_with_state(create_client(), page.acc_pfp_hash, page.acc_pfp_proccesed);
+        UserPfpState::new_with_state(create_client(), page.acc_pfp_hash, page.acc_pfp_state);
     let input_image = NodeRef::new();
     let spawner = Spawner::new();
 

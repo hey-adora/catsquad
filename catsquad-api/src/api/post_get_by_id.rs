@@ -24,7 +24,7 @@ pub fn from_db_post_get(value: DbPostGet) -> PostRes {
         user_username: value.user_username,
         user_state: value.user_state,
         user_pfp_hash: value.user_pfp_hash,
-        user_pfp_proccesed: value.user_pfp_proccesed,
+        user_pfp_state: value.user_pfp_state,
         state: PostState::try_from(value.state)
             .inspect_err(|err| error!("{err}"))
             .unwrap_or(PostState::Active),
@@ -45,7 +45,7 @@ pub fn from_db_post_file(value: DbFileImage) -> FileImage {
     FileImage {
         extension: value.extension,
         hash: value.hash,
-        proccesed: value.processed,
+        state: value.state,
         size_bytes: value.size_bytes,
         width: value.width,
         height: value.height,
@@ -108,7 +108,7 @@ mod test_utils {
             session_token: Uuid,
         ) -> Result<cs::PostRes, cs::PostGetByKeyErr> {
             self.client
-                .post_get_by_key(post_id)
+                .post_get_by_id(post_id)
                 .header_add(
                     header::COOKIE,
                     create_auth_cookie_str(uuid_to_str(session_token)),

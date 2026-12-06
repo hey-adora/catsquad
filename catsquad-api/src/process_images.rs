@@ -1,7 +1,7 @@
 use anyhow::anyhow;
 use catsquad_db::Db;
 use catsquad_log::prelude::*;
-use catsquad_shared::{Hash, Uuid, i64_to_str};
+use catsquad_shared::{FileImageState, Hash, Uuid, i64_to_str};
 use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
@@ -227,7 +227,7 @@ pub async fn proccess_images_all(
     resolution_limit: u32,
 ) -> Result<(), anyhow::Error> {
     let storage_path = storage_path.as_ref();
-    let images = db.file_image_get_unproccesed().await?;
+    let images = db.file_image_get_by_state(FileImageState::Process).await?;
     for image in images {
         let result = proccess_image(
             storage_path,
@@ -255,7 +255,13 @@ pub async fn proccess_images_all(
 
         result?;
 
-        db.file_image_update_proccsed(time, image.hash).await?;
+        let Some(next_image_state) = FileImageState::Process.next() else {
+            error!("failed to get next image state");
+            continue;
+        };
+
+        db.file_image_update_state(time, image.hash, next_image_state)
+            .await?;
     }
     Ok(())
 }
@@ -292,7 +298,7 @@ async fn test_proccess_images_all() {
             .await
             .unwrap();
 
-        assert_eq!(image.proccesed, false);
+        assert_eq!(image.state, FileImageState::default());
 
         post1
     };
@@ -302,17 +308,17 @@ async fn test_proccess_images_all() {
         let post1 = server.post_add("", "", "", session_key1).await.unwrap();
 
         assert_eq!(post1.images.len(), 1);
-        assert_eq!(post1.images[0].proccesed, false);
+        assert_eq!(post1.images[0].state, FileImageState::default());
     }
 
     // get status
     {
         let img1 = server
-            .file_image_status_get_by_hash(input1_img.hash)
+            .file_image_state_get_by_hash(input1_img.hash)
             .await
             .unwrap();
 
-        assert!(!img1.is_proccesed);
+        assert_eq!(img1.state, FileImageState::default());
     }
 
     // proccess
@@ -334,17 +340,20 @@ async fn test_proccess_images_all() {
         let post1 = server.post_add("", "", "", session_key1).await.unwrap();
 
         assert_eq!(post1.images.len(), 1);
-        assert_eq!(post1.images[0].proccesed, true);
+        assert_eq!(
+            post1.images[0].state,
+            FileImageState::Process.next().unwrap() // becomes FileImageState::Scanning
+        );
     }
 
     // get status
     {
         let img1 = server
-            .file_image_status_get_by_hash(input1_img.hash)
+            .file_image_state_get_by_hash(input1_img.hash)
             .await
             .unwrap();
 
-        assert!(img1.is_proccesed);
+        assert_eq!(img1.state, FileImageState::Process.next().unwrap()); // becomes FileImageState::Scanning
     }
 
     // proccess
@@ -390,7 +399,7 @@ async fn test_proccess_images_all() {
 
         assert!(input2_img.storage_path.exists());
         assert!(!input2_img.thumbnail_path.exists());
-        assert!(!img2.processed);
+        assert_eq!(img2.state, FileImageState::default());
         assert_eq!(img2.used_count, 2);
 
         fs::remove_file(input2_img.storage_path.as_path())

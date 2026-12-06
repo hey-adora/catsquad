@@ -1,7 +1,8 @@
 use crate::{
     api::{self, assets::index_404},
     auth::{auth_middleware, auth_optional_middleware},
-    proccess_images::proccess_images_all,
+    process_images::proccess_images_all,
+    scan_images::scan_images_all,
     server::promote_admin::promote_admin,
     state::AppState,
 };
@@ -47,15 +48,28 @@ pub async fn server() {
                     _ = interval.tick() => {},
                 };
 
-                let result = proccess_images_all(
-                    0,
-                    db.clone(),
-                    storage_path.clone(),
-                    FILE_IMAGE_THUMBNAIL_SIZE,
-                )
-                .await;
-                if let Err(err) = result {
-                    error!("{err}");
+                let time = app_state.get_time_micro();
+
+                // proccess images
+                {
+                    let result = proccess_images_all(
+                        time,
+                        db.clone(),
+                        storage_path.clone(),
+                        FILE_IMAGE_THUMBNAIL_SIZE,
+                    )
+                    .await;
+                    if let Err(err) = result {
+                        error!("{err}");
+                    }
+                }
+
+                // scan images
+                {
+                    let result = scan_images_all(time, db.clone()).await;
+                    if let Err(err) = result {
+                        error!("{err}");
+                    }
                 }
             }
         }
@@ -110,8 +124,8 @@ pub async fn app(state: AppState) -> Router {
 
     let router_public = Router::new()
         .route(
-            catsquad_shared::LINK_API_POST_FILE_STATUS_GET_BY_HASH,
-            get(api::file_image_status_get_by_hash),
+            catsquad_shared::LINK_API_POST_FILE_STATE_GET_BY_HASH,
+            get(api::file_image_state_get_by_hash),
         )
         .route(
             catsquad_shared::LINK_API_SESSION_ADD,

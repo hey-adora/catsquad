@@ -1,4 +1,5 @@
 use catsquad_log::prelude::*;
+use catsquad_shared::FileImageState;
 
 use crate::{Db, DbUser};
 
@@ -24,7 +25,7 @@ impl Db {
                             user_likes_count,
                             user_followers_count,
                             user_following_count,
-                            coalesce(image_processed, false) as user_pfp_image_proccesed,
+                            coalesce(image_state, $1) as user_pfp_image_state,
                             user_used_storage_bytes,
                             user_max_storage_per_file_bytes,
                             user_max_storage_bytes,
@@ -42,7 +43,10 @@ impl Db {
 
         trace!("about to run {query}");
 
-        let result = sqlx::query_as(query).fetch_all(pool).await;
+        let result = sqlx::query_as(query)
+            .bind(FileImageState::default().as_str())
+            .fetch_all(pool)
+            .await;
 
         let users = match result {
             Ok(v) => v,

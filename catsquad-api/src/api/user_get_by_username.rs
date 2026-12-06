@@ -1,11 +1,11 @@
 use crate::{auth::SessionTokenV2, state::AppState};
 use axum::{
-    Extension, Json,
+    Json,
     extract::{Path, State},
     http::StatusCode,
     response::IntoResponse,
 };
-use catsquad_db::{DbUser, DbUserGet, DbUserGetByUsernameErr};
+use catsquad_db::{DbUserGet, DbUserGetByUsernameErr};
 use catsquad_log::prelude::*;
 use catsquad_shared::{UserGetByUsernameErr, UserGetByUsernameParams, UserGetRes, UserState};
 
@@ -17,7 +17,7 @@ pub fn from_db_user_get(value: DbUserGet) -> UserGetRes {
             .unwrap_or(UserState::Active),
         roles_ids: value.roles,
         pfp_hash: value.pfp_image_hash,
-        pfp_proccesed: value.pfp_image_proccesed,
+        pfp_state: value.pfp_image_state,
         followers: value.followers_count,
         followed: value.followed,
         likes: value.likes_count,

@@ -1,24 +1,21 @@
-use std::path::Path;
-
+use crate::{
+    api::post_update_image_add::parse_multipart,
+    process_images::{storage_file_path, thumbnail_file_path},
+    state::AppState,
+};
 use axum::{
-    Extension, Form, Json,
+    Extension, Json,
     extract::{Multipart, State},
     http::StatusCode,
     response::IntoResponse,
 };
-use catsquad_db::{DbUser, DbUserGet, DbUserUpdatePfpErr};
+use catsquad_db::{DbUserGet, DbUserUpdatePfpErr};
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    FileImage, FileImageAddErr, MAX_PFP_SIZE_BYTES, UserUpdatePfpErr, i64_to_str,
+    FileImage, FileImageAddErr, FileImageState, MAX_PFP_SIZE_BYTES, UserUpdatePfpErr, i64_to_str,
 };
+use std::path::Path;
 use tokio::fs;
-
-use crate::{
-    api::post_update_image_add::parse_multipart,
-    auth::verify_password,
-    proccess_images::{storage_file_path, thumbnail_file_path},
-    state::AppState,
-};
 
 fn from_db_user_update_pfp_err(value: DbUserUpdatePfpErr) -> UserUpdatePfpErr {
     match value {
@@ -140,7 +137,7 @@ pub async fn user_update_pfp(
         let file_image = FileImage {
             extension: image.extension,
             hash: image.saved_image.hash,
-            proccesed: false,
+            state: FileImageState::default(), // TODO might be active if image alredy existed, check instead of default
             size_bytes: image.saved_image.size_bytes,
             width: image.width,
             height: image.height,
@@ -185,7 +182,7 @@ mod test_utils {
 #[cfg(test)]
 #[tokio::test]
 async fn test_api_user_update_pfp() {
-    use crate::proccess_images::proccess_images_all;
+    use crate::process_images::proccess_images_all;
     use catsquad_db::DbFileImageGetByHashErr;
     use catsquad_shared::UUID_ZERO;
     use tokio::fs;

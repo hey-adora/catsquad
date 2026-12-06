@@ -1,25 +1,18 @@
 use super::component_edit_area::EditArea;
-use super::upload_state::UploadState;
 use crate::{
-    Btn, BtnSecondary, BtnSize, Errs, Floater, LengthCounter, PageState, SVGSpinner, SVGTrash,
-    Zone, ZoneData, ZoneStage,
-    hook::{
-        EventListener, ParsedPostImage, ParsedPostImageState, PostImageId, PostImagesState, Spawner,
-    },
+    Btn, Errs, Floater, PageState, SVGTrash, Zone, ZoneData,
+    hook::{ParsedPostImage, PostImageId, PostImagesState, Spawner, WebFileImageState},
     page::{create_client, upload::component_edit_text::ValidState},
 };
 use catsquad_log::prelude::*;
 use catsquad_shared::{arr_remove_and_insert, link_relative_post_thumbnail_bytes_get_by_hash};
 use catsquad_web_utils::prelude::*;
-use leptos::{ev, html::div, prelude::*, task::spawn_local};
-use std::{sync::Arc, time::Duration};
-use wasm_bindgen::JsCast;
-use web_sys::{File, HtmlElement, HtmlInputElement, MouseEvent};
+use leptos::{prelude::*, task::spawn_local};
+use std::time::Duration;
+use web_sys::{HtmlInputElement, MouseEvent};
 
 // TODO
 // add cancel upload
-// add proccesed interval check
-// fix styling
 
 #[component]
 pub fn ImagesEdit(
@@ -39,7 +32,7 @@ pub fn ImagesEdit(
             }
             let has_err = v
                 .iter()
-                .any(|v| v.with(|v| v.state == ParsedPostImageState::Error));
+                .any(|v| v.with(|v| v.state == WebFileImageState::Error));
             if has_err {
                 return ValidState::Error;
             }
@@ -52,7 +45,7 @@ pub fn ImagesEdit(
         spawner.is_busy.get()
             || images.with(|v| {
                 v.iter()
-                    .any(|v| v.with_untracked(|v| v.state != ParsedPostImageState::Completed))
+                    .any(|v| v.with_untracked(|v| v.state != WebFileImageState::Active))
             })
     };
 
@@ -169,12 +162,12 @@ pub fn ImagesView(
             return;
         };
 
-        let parset_files = images_state.set_images(new_files.clone());
+        let parset_files = images_state.add_images(new_files.clone());
         for (parset_file, new_file) in parset_files.into_iter().zip(new_files) {
             spawn_local(async move {
                 let client = create_client();
                 images_state
-                    .update_image(&client, new_file, parset_file)
+                    .upload_image(&client, new_file, parset_file)
                     .await;
             });
         }
@@ -215,7 +208,7 @@ pub fn ImagesView(
             .enumerate()
             .map(|(index, image)| {
                 let block = match image.with(|v| v.state.clone()) {
-                    ParsedPostImageState::Queue => view! {
+                    WebFileImageState::Queue => view! {
                         <FileInfoPreview
                             author_username
                             image_index=index
@@ -225,7 +218,7 @@ pub fn ImagesView(
                         />
                     }
                     .into_any(),
-                    ParsedPostImageState::Removing => view! {
+                    WebFileImageState::Removing => view! {
                         <FileInfoPreview
                             author_username
                             image_index=index
@@ -235,15 +228,14 @@ pub fn ImagesView(
                         />
                     }
                     .into_any(),
-                    ParsedPostImageState::Uploading => view! {
+                    WebFileImageState::Uploading => view! {
                         <FileUploadingPreview
                             image_index=index
                             images_state
                         />
                     }
                     .into_any(),
-
-                    ParsedPostImageState::Processing => view! {
+                    WebFileImageState::Processing | WebFileImageState::Scanning => view! {
                         <FileProcessingPreview
                             author_username
                             image_index=index
@@ -251,7 +243,7 @@ pub fn ImagesView(
                         />
                     }
                     .into_any(),
-                    ParsedPostImageState::Completed => view! {
+                    WebFileImageState::Active => view! {
                         <FileCompletedPreview
                             author_username
                             image_index=index
@@ -261,7 +253,7 @@ pub fn ImagesView(
                         />
                     }
                     .into_any(),
-                    ParsedPostImageState::Error => view! {
+                    WebFileImageState::Error => view! {
                         <FileInfoPreview
                             author_username
                             image_index=index
@@ -298,87 +290,31 @@ pub fn ImagesView(
     }
 }
 
-#[derive(Clone)]
-struct ProccessingState {
-    // pub post_id: Signal<i64>,
-    pub check_state: Signal<CheckState>,
-    // pub file: ArcRwSignal<ParsedPostImage>,
-}
-
-#[derive(Clone, Copy, Default)]
-struct CheckState {
-    // pub stage: ProccessingLoadingStage,
-    pub attemps: usize,
-    pub attempted_at: u64,
-}
-
-// enum ProccessingLoadingStage {
-//     Idle,
-//     Busy,
-//     Finished,
-// }
-
-impl ProccessingState {
-    pub fn new() -> Self {
-        Self {
-            // file,
-            check_state: CheckState::default().into(),
-        }
-    }
-    pub async fn check(self, time: u64, image: ArcRwSignal<ParsedPostImage>) {
-        // self.check_state.with_untracked(|v| v.stage == ProccessingLoadingStage::Busy);
-        // let post_id = self.post_id.get_untracked();
-
-        let file_hash = image.with_untracked(|v| v.hash);
-        trace!("checking if file {file_hash} is proccesed");
-
-        let client = create_client();
-
-        let result = client
-            .file_image_status_get_by_hash(file_hash)
-            .send()
-            .await
-            .into_json()
-            .await;
-
-        match result {
-            Ok(v) => {
-                if v.is_proccesed {
-                    image.update(|v| v.state = ParsedPostImageState::Completed);
-                }
-            }
-            Err(err) => {
-                error!("{err}");
-            }
-        }
-    }
-}
-
 #[component]
 pub fn FileUploadingPreview(image_index: usize, images_state: PostImagesState) -> impl IntoView {
     let view_speed_text = move || {
         images_state
-            .get(image_index)
+            .get_tracked(image_index)
             .map(|v| v.with(|v| v.upload_speed_bytes_a_second))
             .map(|v| format!("{}/s", bytes_to_str(v)))
             .unwrap_or_default()
     };
     let view_name_text = move || {
         images_state
-            .get(image_index)
+            .get_tracked(image_index)
             .map(|v| v.with(|v| v.name.clone()))
             .unwrap_or_default()
     };
     let view_percent_text = move || {
         images_state
-            .get(image_index)
+            .get_tracked(image_index)
             .map(|v| v.with(|v| v.uploaded_percentage))
             .map(|v| format!("{}%", v))
             .unwrap_or_default()
     };
     let view_size_text = move || {
         images_state
-            .get(image_index)
+            .get_tracked(image_index)
             .map(|v| v.with(|v| (v.uploaded_bytes, v.size)))
             .map(|(uploaded_bytes, size)| {
                 format!("{}/{}", bytes_to_str(uploaded_bytes), bytes_to_str(size))
@@ -425,7 +361,7 @@ pub fn FileCompletedPreview(
     let link = {
         move || {
             images_state
-                .get(image_index)
+                .get_tracked(image_index)
                 .map(|v| PostImageId::new(v.with(|v| v.hash)).to_hashtag())
                 .unwrap_or_default()
         }
@@ -433,14 +369,14 @@ pub fn FileCompletedPreview(
     let image_size = {
         move || {
             images_state
-                .get(image_index)
+                .get_tracked(image_index)
                 .map(|v| v.with(|v| bytes_to_str(v.size)))
                 .unwrap_or_default()
         }
     };
     let style_bg_img = move || {
         images_state
-            .get(image_index)
+            .get_tracked(image_index)
             .map(|v| {
                 format!(
                     "url(\"{}\")",
@@ -511,29 +447,39 @@ pub fn FileProcessingPreview(
     images_state: PostImagesState,
 ) -> impl IntoView {
     let spawner = Spawner::new();
-    let proccess_state = ProccessingState::new();
 
     // TODO handle index missmatch
 
     let _ = interval::new(
-        move |handle| {
-            let Some(image) = images_state.get(image_index) else {
-                warn!("image {image_index} not found");
-                let _ = handle.clear().inspect_err(|err| error!("{err}"));
-                return;
-            };
-            let proccess_state = proccess_state.clone();
+        move |_handle| {
             spawner.spawn(async move {
-                proccess_state.check(0, image).await;
+                let client = create_client();
+                images_state.update_image_state(&client, image_index).await;
             });
         },
         Duration::from_secs(1),
     )
     .inspect_err(|err| error!("{err}"));
 
+    let message = move || {
+        images_state
+            .images
+            .with(|imgs| imgs.get(image_index).map(|v| v.with(|v| v.state)))
+            .map(|v| match v {
+                WebFileImageState::Processing => "processing...",
+                WebFileImageState::Scanning => "scanning...",
+                WebFileImageState::Queue
+                | WebFileImageState::Active
+                | WebFileImageState::Removing
+                | WebFileImageState::Uploading
+                | WebFileImageState::Error => "error, invalid state {v:?}",
+            })
+            .unwrap_or("error, exploded")
+    };
+
     view! {
         <FileInfoPreview
-            message="proccessing...".to_string()
+            message
             enable_trashcan=false
             author_username
             images_state
@@ -547,23 +493,23 @@ pub fn FileInfoPreview(
     author_username: Signal<String>,
     #[prop(into)] image_index: Signal<usize>,
     images_state: PostImagesState,
-    message: String,
+    #[prop(into)] message: Signal<String>,
     enable_trashcan: bool,
 ) -> impl IntoView {
     let name = move || {
         images_state
-            .get(image_index.get())
+            .get_tracked(image_index.get())
             .map(|v| v.with(|v| v.name.clone()))
             .unwrap_or_default()
     };
     let err = move || {
         images_state
-            .get(image_index.get())
+            .get_tracked(image_index.get())
             .map(|v| v.with(|v| v.err.clone()))
             .unwrap_or_default()
     };
-    let when_message = message.is_empty();
-    let when_message = move || when_message;
+    let message_empty = move || message.get().is_empty();
+    let when_message = move || !message_empty();
     let when_trashable = move || enable_trashcan;
 
     view! { <div
@@ -595,7 +541,7 @@ pub fn TrashCanBtn(
     let page = PageState::get();
     let spawner = Spawner::new();
     let on_click = move |_e: MouseEvent| {
-        let Some(img) = images_state.get(image_index.get()) else {
+        let Some(img) = images_state.get_untracked(image_index.get()) else {
             return;
         };
         spawner.spawn(async move {

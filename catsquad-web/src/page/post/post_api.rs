@@ -1,20 +1,17 @@
-use std::fmt::Debug;
-
 use crate::hook::ParsedPostImage;
 use catsquad_client::{Client, Response, Sender};
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    LINK_WEB_INDEX, PostGetByKeyErr, PostRemoveErr, PostState, PostUpdateDescriptionErr,
-    PostUpdateStateErr, PostUpdateTagsErr, PostUpdateTitleErr, UserState, i64_to_str,
+    FileImageState, LINK_WEB_INDEX, PostGetByKeyErr, PostRemoveErr, PostState,
+    PostUpdateDescriptionErr, PostUpdateStateErr, PostUpdateTagsErr, PostUpdateTitleErr, UserState,
     link_relative_post_image_bytes_get_by_hash, link_relative_profile_gallery, proccess_tags,
 };
 use catsquad_web_utils::prelude::*;
 use leptos::prelude::*;
+use std::fmt::Debug;
 
 #[derive(Clone, Copy)]
 pub struct PostApi {
-    // ui
-    // pub items: RwSignal<Vec<Img>, LocalStorage>,
     pub err_general: RwSignal<String>,
     pub err_title: RwSignal<String>,
     pub err_tags: RwSignal<String>,
@@ -23,24 +20,19 @@ pub struct PostApi {
     pub live_tags_length: RwSignal<usize>,
     pub live_title_length: RwSignal<usize>,
     pub imgs: RwSignal<Vec<ArcRwSignal<ParsedPostImage>>>,
-    // pub imgs_links: RwSignal<Vec<(String, f64)>>,
     pub title: RwSignal<String>,
     pub author_username: RwSignal<String>,
     pub author_state: RwSignal<UserState>,
     pub author_pfp_hash: RwSignal<i64>,
-    pub author_pfp_proccesed: RwSignal<bool>,
-    // pub author_key: RwSignal<String, LocalStorage>,
+    pub author_pfp_state: RwSignal<FileImageState>,
     pub author_link: RwSignal<String>,
     pub tags: RwSignal<String>,
-    // pub tags_is_empty: RwSignal<bool, LocalStorage>,
     pub update_images_mode: RwSignal<bool>,
     pub update_title_mode: RwSignal<bool>,
     pub update_tags_mode: RwSignal<bool>,
     pub update_description_mode: RwSignal<bool>,
-    // pub tags_is_e: RwSignal<String, LocalStorage>,
     pub description: RwSignal<String>,
     pub post_state: RwSignal<Option<PostState>>,
-    // pub description_is_empty: RwSignal<bool, LocalStorage>,
     pub followers: RwSignal<u32>,
     pub followed: RwSignal<bool>,
     pub liked: RwSignal<bool>,
@@ -74,15 +66,12 @@ pub enum PostApiState {
 impl PostApi {
     pub fn new() -> Self {
         Self {
-            // items: RwSignal::new_local(Vec::new()),
             imgs: RwSignal::new(Vec::new()),
-            // imgs_links: RwSignal::new(Vec::<(String, f64)>::new()),
             title: RwSignal::new(String::new()),
             author_username: RwSignal::new(String::new()),
             author_state: RwSignal::new(UserState::Active),
             author_pfp_hash: RwSignal::new(0),
-            author_pfp_proccesed: RwSignal::new(false),
-            // author_key: RwSignal::new_local(String::new()),
+            author_pfp_state: RwSignal::new(FileImageState::default()),
             author_link: RwSignal::new(LINK_WEB_INDEX.to_string()),
             tags: RwSignal::new(String::new()),
             live_description_length: RwSignal::new(0),
@@ -97,7 +86,6 @@ impl PostApi {
             update_tags_mode: RwSignal::new(false),
             update_description_mode: RwSignal::new(false),
             description: RwSignal::new(String::new()),
-            // description_is_empty: RwSignal::new_local(true),
             followers: RwSignal::new(0),
             followed: RwSignal::new(false),
             liked: RwSignal::new(false),
@@ -105,7 +93,6 @@ impl PostApi {
             created_at: RwSignal::new(0),
             post_state: RwSignal::new(None),
             api_state: RwSignal::new(PostApiState::Loading),
-            // api,
         }
     }
 
@@ -343,21 +330,20 @@ impl PostApi {
         let post_id = post_id.into();
 
         let result = client
-            .post_get_by_key(post_id)
+            .post_get_by_id(post_id)
             .send()
             .await
             .into_json()
             .await;
         match result {
             Ok(post) => {
-                let post_key = post.id;
                 self.live_title_length.set(post.title.len());
                 self.title.set(post.title);
                 self.author_username.set(post.user_username.clone());
                 self.author_state
                     .set(UserState::try_from(post.user_state).unwrap_or(UserState::Active));
                 self.author_pfp_hash.set(post.user_pfp_hash);
-                self.author_pfp_proccesed.set(post.user_pfp_proccesed);
+                self.author_pfp_state.set(post.user_pfp_state);
                 self.author_link
                     .set(link_relative_profile_gallery(post.user_username.clone()));
                 self.live_tags_length.set(post.tags.len());
@@ -376,20 +362,6 @@ impl PostApi {
                         .map(|v| ArcRwSignal::new(ParsedPostImage::from(v)))
                         .collect(),
                 );
-                // self.imgs_links.set(
-                //     post.images
-                //         .into_iter()
-                //         .map(|file| {
-                //             (
-                //                 link_relative_post_image_bytes_get_by_hash(
-                //                     post_key.clone(),
-                //                     file.hash,
-                //                 ),
-                //                 file.width as f64 / file.height as f64,
-                //             )
-                //         })
-                //         .collect(),
-                // );
                 self.post_state.set(Some(post.state));
                 self.api_state.set(PostApiState::Normal);
             }
@@ -416,7 +388,7 @@ pub mod tests {
     use crate::{init_owner, page::post::post_api::PostApi};
     use catsquad_api::{TestServer, auth::create_auth_cookie_str};
     use catsquad_log::prelude::*;
-    use catsquad_shared::{PostState, UUID_ZERO, uuid_to_str};
+    use catsquad_shared::{PostState, uuid_to_str};
     use http::header;
     use leptos::prelude::*;
 

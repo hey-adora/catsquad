@@ -1062,7 +1062,7 @@ where
         Builder::new(sender, params)
     }
 
-    pub fn post_get_by_key(
+    pub fn post_get_by_id(
         &self,
         post_id: i64,
     ) -> Builder<TSender, catsquad_shared::PostRes, catsquad_shared::PostGetByKeyErr> {
@@ -1077,12 +1077,12 @@ where
         Builder::new(sender, params)
     }
 
-    pub fn file_image_status_get_by_hash(
+    pub fn file_image_state_get_by_hash(
         &self,
         // post_id: i64,
         file_hash: i64,
-    ) -> Builder<TSender, cs::FileImageGetStatusByHashRes, cs::FileImageStatusGetByHashErr> {
-        self.get(cs::link_relative_file_image_get_file_status_by_hash(
+    ) -> Builder<TSender, cs::FileImageGetStateByHashRes, cs::FileImageStateGetByHashErr> {
+        self.get(cs::link_relative_file_image_get_file_state_by_hash(
             file_hash,
         ))
     }

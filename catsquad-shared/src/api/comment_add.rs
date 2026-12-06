@@ -1,4 +1,4 @@
-use crate::MAX_POST_COMMENT_LENGTH;
+use crate::{FileImageState, MAX_POST_COMMENT_LENGTH};
 use catsquad_log::prelude::*;
 
 pub const LINK_API_COMMENT_ADD: &str = "/api/comment_add";
@@ -8,7 +8,7 @@ pub struct CommentRes {
     pub id: i64,
     pub user_username: String,
     pub user_pfp_hash: i64,
-    pub user_pfp_proccesed: bool,
+    pub user_pfp_state: FileImageState,
     // pub user_username: RedactedUserRes,
     pub post_id: i64,
     pub parent_id: Vec<i64>,

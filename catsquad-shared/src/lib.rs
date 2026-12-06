@@ -51,7 +51,7 @@ pub use api::invite_get_by_key::*;
 pub use api::post_add::*;
 pub use api::post_get_by_key::*;
 pub use api::post_image_bytes_get_by_hash::*;
-pub use api::post_image_status_get_by_hash::*;
+pub use api::post_image_state_get_by_hash::*;
 pub use api::post_like_add::*;
 pub use api::post_like_get_post::*;
 pub use api::post_like_remove::*;
