@@ -36,6 +36,7 @@ pub enum FileImageAddErr {
     UnsupportedExtension(String),
 }
 
+pub const FILE_IMAGE_STATE_ERROR: [FileImageState; 1] = [FileImageState::ErrorNSFW];
 pub const FILE_IMAGE_STATE_ACTIVE: [FileImageState; 1] = [FileImageState::Active];
 pub const FILE_IMAGE_STATE_HIDDEN: [FileImageState; 3] = [
     FileImageState::Process,
@@ -74,6 +75,16 @@ impl FileImageState {
             Self::Scanning => Some(Self::Active),
             Self::Active | Self::ErrorNSFW => None,
         }
+    }
+
+    pub fn is_error(&self) -> bool {
+        FILE_IMAGE_STATE_ERROR
+            .into_iter()
+            .any(|state| state == *self)
+    }
+
+    pub fn is_ok(&self) -> bool {
+        !self.is_error()
     }
 
     pub fn is_active(&self) -> bool {

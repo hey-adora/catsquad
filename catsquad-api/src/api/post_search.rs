@@ -32,6 +32,7 @@ pub fn from_db_post_search(value: DbPostSearch) -> PostSearchRes {
         liked: value.liked,
         likes: value.likes_count,
         description: value.description,
+        image_state: value.image_state,
         image_width: value.image_width,
         image_height: value.image_height,
         image_extension: value.image_extension,

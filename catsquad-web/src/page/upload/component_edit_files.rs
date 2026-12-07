@@ -253,14 +253,17 @@ pub fn ImagesView(
                         />
                     }
                     .into_any(),
-                    WebFileImageState::Error => view! {
-                        <FileInfoPreview
-                            author_username
-                            image_index=index
-                            images_state
-                            message=String::new()
-                            enable_trashcan=true
-                        />
+                    WebFileImageState::Error => {
+                        // displays .err field set inside the image, so no message param needed
+                        view! {
+                            <FileInfoPreview
+                                author_username
+                                image_index=index
+                                images_state
+                                message=String::new()
+                                enable_trashcan=true
+                            />
+                        }
                     }
                     .into_any(),
                 };
@@ -452,9 +455,15 @@ pub fn FileProcessingPreview(
 
     let _ = interval::new(
         move |_handle| {
+            let Some(image_signal) = images_state.get_untracked(image_index) else {
+                return;
+            };
+
             spawner.spawn(async move {
                 let client = create_client();
-                images_state.update_image_state(&client, image_index).await;
+                images_state
+                    .update_image_state(&client, &image_signal)
+                    .await;
             });
         },
         Duration::from_secs(1),

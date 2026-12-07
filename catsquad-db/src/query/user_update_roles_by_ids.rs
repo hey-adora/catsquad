@@ -171,7 +171,7 @@ async fn test_user_update_roles_by_ids() {
 
     init_log();
 
-    let db = Db::test_db(0, "test_user_update_role_add").await;
+    let db = Db::test_db(0, "test_user_update_roles_by_ids").await;
 
     // TODO assert if it maintains roles order correctly
 

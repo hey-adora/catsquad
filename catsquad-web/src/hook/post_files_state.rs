@@ -4,7 +4,9 @@ use catsquad_client::{Client, Response, SchrodingersImage, Sender};
 use catsquad_log::prelude::*;
 #[cfg(test)]
 use catsquad_shared::PostRes;
-use catsquad_shared::{FileImage, FileImageState, i64_to_str, str_to_i64};
+use catsquad_shared::{
+    FileImage, FileImageState, PostUpdateImageRemoveErr, i64_to_str, str_to_i64,
+};
 use leptos::prelude::*;
 use std::fmt::{Debug, Display};
 
@@ -180,7 +182,11 @@ impl From<FileImage> for ParsedPostImage {
                 FileImageState::Active => WebFileImageState::Active,
                 FileImageState::ErrorNSFW => WebFileImageState::Error,
             },
-            err: String::new(),
+            err: if value.state.is_error() {
+                value.state.as_str().to_string()
+            } else {
+                String::new()
+            },
         }
     }
 }
@@ -201,6 +207,20 @@ impl From<web_sys::File> for ParsedPostImage {
             uploaded_percentage: 0,
             state: WebFileImageState::Queue,
             err: String::new(),
+        }
+    }
+}
+
+impl WebFileImageState {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            WebFileImageState::Queue => "queue",
+            WebFileImageState::Uploading => "uploading",
+            WebFileImageState::Processing => "processing",
+            WebFileImageState::Scanning => "scanning",
+            WebFileImageState::Active => "active",
+            WebFileImageState::Error => "error",
+            WebFileImageState::Removing => "removing",
         }
     }
 }
@@ -309,7 +329,7 @@ impl PostImagesState {
 
         let (hash, state) = parsed_image.with_untracked(|v| (v.hash, v.state.clone()));
 
-        if state == WebFileImageState::Queue || state == WebFileImageState::Error {
+        if state == WebFileImageState::Queue {
             self.remove_image_parsed(&parsed_image);
             return;
         }
@@ -328,9 +348,8 @@ impl PostImagesState {
             .await;
 
         match result {
-            Ok(_) => {
-                self.remove_image_parsed(&parsed_image);
-            }
+            Ok(_) => (),
+            Err(PostUpdateImageRemoveErr::FileNotFound) => (),
             Err(err) => {
                 parsed_image.update(|image| {
                     image.state = WebFileImageState::Error;
@@ -338,6 +357,8 @@ impl PostImagesState {
                 });
             }
         }
+
+        self.remove_image_parsed(&parsed_image);
     }
 
     fn remove_image_parsed(&self, remove_image: &ArcRwSignal<ParsedPostImage>) {
@@ -353,18 +374,17 @@ impl PostImagesState {
             v.remove(pos);
         });
 
-        trace!("remoevd {pos}");
+        trace!("removed {pos}");
     }
 
-    pub async fn update_image_state<TSender>(&self, client: &Client<TSender>, index: usize)
-    where
+    pub async fn update_image_state<TSender>(
+        &self,
+        client: &Client<TSender>,
+        image: &ArcRwSignal<ParsedPostImage>,
+    ) where
         TSender: Sender + Debug + Clone,
         TSender::TResponse: Response + Debug,
     {
-        let Some(image) = self.get_untracked(index) else {
-            return;
-        };
-
         let file_hash = image.with_untracked(|v| v.hash);
 
         let result = client
@@ -376,10 +396,23 @@ impl PostImagesState {
 
         match result {
             Ok(result) => {
-                image.update(|img| img.state = result.state.into());
+                let msg_error = if result.state.is_error() {
+                    result.state.as_str().to_string()
+                } else {
+                    String::new()
+                };
+
+                image.update(|img| {
+                    img.state = result.state.into();
+                    img.err = msg_error;
+                });
             }
             Err(err) => {
                 error!("{err}");
+                image.update(|image| {
+                    image.state = WebFileImageState::Error;
+                    image.err = format!("err updating image state: {err}");
+                });
             }
         }
     }
@@ -409,11 +442,11 @@ async fn test_post_images_state_image_add() {
     // assert queue stage
     {
         let images_signals = upload.add_images(input_images.clone());
-        let image_signal = images_signals[0].get_untracked();
+        let image = images_signals[0].get_untracked();
 
         assert_eq!(images_signals.len(), 1);
-        assert_eq!(image_signal.state, WebFileImageState::Queue);
-        assert_eq!(image_signal.name, "../assets/favicon.ico");
+        assert_eq!(image.state, WebFileImageState::Queue);
+        assert_eq!(image.name, "../assets/favicon.ico");
     }
 
     // assert upload stage
@@ -429,11 +462,11 @@ async fn test_post_images_state_image_add() {
             .await;
 
         let images_signals = upload.images.get_untracked();
-        let image_signal = images_signals[0].get_untracked();
+        let image = images_signals[0].get_untracked();
 
-        assert_eq!(image_signal.name, "3905551641572326689");
-        assert_eq!(image_signal.err, "");
-        assert_eq!(image_signal.state, WebFileImageState::Processing);
+        assert_eq!(image.name, "3905551641572326689");
+        assert_eq!(image.err, "");
+        assert_eq!(image.state, WebFileImageState::Processing);
     }
 
     // assert post
@@ -447,23 +480,31 @@ async fn test_post_images_state_image_add() {
 
     // assert state
     {
-        upload.update_image_state(&server.client, 0).await;
-        let image_signal = upload.images.get_untracked()[0].get_untracked();
-        assert_eq!(image_signal.state, WebFileImageState::Processing);
+        let image_signal = upload.images.get_untracked()[0].clone();
+
+        upload
+            .update_image_state(&server.client, &image_signal)
+            .await;
+        let image = upload.images.get_untracked()[0].get_untracked();
+        assert_eq!(image.state, WebFileImageState::Processing);
 
         proccess_images_all(0, server.state.db.clone(), storage_path, 1280)
             .await
             .unwrap();
 
-        upload.update_image_state(&server.client, 0).await;
-        let image_signal = upload.images.get_untracked()[0].get_untracked();
-        assert_eq!(image_signal.state, WebFileImageState::Scanning);
+        upload
+            .update_image_state(&server.client, &image_signal)
+            .await;
+        let image = upload.images.get_untracked()[0].get_untracked();
+        assert_eq!(image.state, WebFileImageState::Scanning);
 
         scan_images_all(0, server.state.db.clone()).await.unwrap();
 
-        upload.update_image_state(&server.client, 0).await;
-        let image_signal = upload.images.get_untracked()[0].get_untracked();
-        assert_eq!(image_signal.state, WebFileImageState::Active);
+        upload
+            .update_image_state(&server.client, &image_signal)
+            .await;
+        let image = upload.images.get_untracked()[0].get_untracked();
+        assert_eq!(image.state, WebFileImageState::Active);
     }
 }
 

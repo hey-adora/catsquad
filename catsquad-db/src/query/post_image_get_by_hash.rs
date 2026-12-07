@@ -130,24 +130,21 @@ impl Db {
                 .inspect_err(|err| error!("{err}"))
                 .map_err(|_| DbPostImageGetByHashErr::InternalServerError)?;
 
+            let image = DbFileImage::from_row(&row)
+                .inspect_err(|err| error!("post_image_get_by_hash from_row {}", err.to_string()))?;
+
             let post_is_mine = post_user_username == user_username;
             let post_is_active = post_state.is_active();
-            let post_user_state = post_user_state.is_active();
+            let user_is_active = post_user_state.is_active();
+            let image_is_ok = image.state.is_ok();
 
-            let show_image_bytes =
-                (post_is_active && post_user_state) || (post_is_mine || can_see_hidden);
+            let show_image_bytes = (post_is_active && user_is_active && image_is_ok)
+                || (post_is_mine || can_see_hidden);
 
             if !show_image_bytes {
                 return Err(DbPostImageGetByHashErr::Unauthorized(
                     "unauthorized".to_string(),
                 ));
-            }
-
-            let image = DbFileImage::from_row(&row)
-                .inspect_err(|err| error!("post_image_get_by_hash from_row {}", err.to_string()))?;
-
-            if image.state.is_hidden() {
-                return Err(DbPostImageGetByHashErr::NotFound);
             }
 
             image
@@ -167,7 +164,7 @@ async fn test_post_image_get_by_hash() {
     // TODO finish the error testing stuff
 
     use crate::user_add_with_roles;
-    use catsquad_shared::SessionTokenKind;
+    use catsquad_shared::{FileImageState, SessionTokenKind};
     init_log();
 
     let db = Db::test_db(0, "test_post_image_get_by_hash").await;
@@ -258,6 +255,24 @@ async fn test_post_image_get_by_hash() {
         assert!(success_fn(result3));
         assert!(success_fn(result4));
     }
+
+    db.file_image_update_state(0, image.hash, FileImageState::ErrorNSFW)
+        .await
+        .unwrap();
+
+    // assert - post active - user active - image error
+    {
+        let (result1, result2, result3, result4) = test_get_fn().await;
+
+        assert!(success_fn(result1));
+        assert!(unauthorized_fn(result2));
+        assert!(unauthorized_fn(result3));
+        assert!(success_fn(result4));
+    }
+
+    db.file_image_update_state(0, image.hash, FileImageState::Process)
+        .await
+        .unwrap();
 
     db.post_update_state(0, user1.username.clone(), post1.id, PostState::Hidden)
         .await

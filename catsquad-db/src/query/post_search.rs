@@ -40,6 +40,9 @@ pub struct DbPostSearch {
     #[sqlx(rename = "post_size_bytes")]
     #[sqlx(try_from = "i64")]
     pub size_bytes: u32,
+    #[sqlx(rename = "post_image_state")]
+    #[sqlx(try_from = "String")]
+    pub image_state: FileImageState,
     #[sqlx(rename = "post_image_width")]
     #[sqlx(try_from = "i64")]
     pub image_width: u32,
@@ -287,6 +290,7 @@ impl Db {
                 {q_liked_by_me_field},
                 post_likes_count,
                 post_size_bytes,
+                coalesce(f1.image_state, $11) as post_image_state,
                 coalesce(f1.image_width, 0) as post_image_width,
                 coalesce(f1.image_height, 0) as post_image_height,
                 coalesce(f1.image_extension, '') as post_image_extension,
@@ -300,8 +304,8 @@ impl Db {
                 {q_liked_by_user_join1}
                 {q_liked_by_me_join1}
                 {q_followed_by_user_join1}
-
-                LEFT JOIN files_images f1 ON post_images_hashes[1]=f1.image_hash
+                
+                LEFT JOIN files_images f1 ON post_images_hashes[1]=f1.image_hash 
                 LEFT JOIN files_images f2 ON post_user.user_pfp_image_hash=f2.image_hash
 
                 {q_liked_by_user_join2}
@@ -329,6 +333,7 @@ impl Db {
             .bind(UserState::Active.as_str())
             .bind(PostState::Active.as_str())
             .bind(FileImageState::default().as_str());
+        // .bind(FileImageState::Active.as_str()); AND $12=f1.image_state
 
         let result = builder.fetch_all(&mut *tx).await;
 

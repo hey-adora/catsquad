@@ -5,7 +5,7 @@ use crate::page::post::post_like_state::{LikeState, PostLikeState};
 use crate::{PageState, Pfp, SVGPawHollow};
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    FileImage, FileImageState, PostSearchRes, PostState, UserState, link_relative_post,
+    FileImage, FileImageState, PostSearchRes, PostState, RoleValue, UserState, link_relative_post,
     link_relative_post_image_bytes_get_by_hash, link_relative_profile_gallery,
 };
 use catsquad_web_utils::prelude::*;
@@ -414,51 +414,57 @@ pub fn elm_id_img_link(id: i64) -> String {
 
 // pub fn GalleryImg<FetchBtmFn, FetchTopFn, OnClickFn>(
 #[component]
-pub fn GalleryImg(img: Img) -> impl IntoView {
+pub fn GalleryImg(#[prop(into)] img: Signal<Img>) -> impl IntoView {
     let spawner = Spawner::new();
     let page = PageState::get();
 
-    let view_left = img.view_pos_x;
-    let view_top = img.view_pos_y;
-    let view_width = img.view_width;
-    let view_height = img.view_height;
-    let img_post_id = img.post_id;
-    let author_username = img.username.clone();
-    let author_pfp_hash = img.pfp_hash;
-    let author_pfp_proccesed = img.pfp_state.is_active();
-    let image_exists = img.image_exists;
-    let likes = img.likes;
-    let post_state = img.post_state;
-    let user_state = img.user_state;
+    let view_left = move || img.with(|img| img.view_pos_x);
+    let view_top = move || img.with(|img| img.view_pos_y);
+    let view_width = move || img.with(|img| img.view_width);
+    let view_height = move || img.with(|img| img.view_height);
+    let author_username = move || img.with(|img| img.username.clone());
+    let author_pfp_hash = move || img.with(|img| img.pfp_hash);
+    let author_pfp_proccesed = move || img.with(|img| img.pfp_state.is_active());
+    let image_exists = move || img.with(|img| img.image_exists);
+    let likes = move || img.with(|img| img.likes);
+    let liked_untracked = move || img.with_untracked(|img| img.liked);
+    let post_state = move || img.with(|img| img.post_state);
+    let user_state = move || img.with(|img| img.user_state);
+    let created_at = move || img.with(|img| img.created_at);
+    let post_id = move || img.with(|img| img.post_id);
+    let post_id_untracked = move || img.with_untracked(|img| img.post_id);
+    let hash = move || img.with(|img| img.hash);
+    let state = move || img.with(|img| img.state);
 
-    let value_left = format!("{view_left}px");
-    let value_top = format!("{view_top}px");
-    let value_width = format!("{view_width}px");
-    let value_height = format!("{view_height}px");
-    let value_width2 = value_width.clone();
-    let value_height2 = value_height.clone();
-    let value_width3 = value_width.clone();
-    let value_height3 = value_height.clone();
-    let value_date = format!(
-        "{} ago",
-        micro_to_str(time_now_micro().saturating_sub(img.created_at))
-    );
+    let value_left = move || format!("{}px", view_left());
+    let value_top = move || format!("{}px", view_top());
+    let value_width = move || format!("{}px", view_width());
+    let value_height = move || format!("{}px", view_height());
+    let value_date = move || {
+        format!(
+            "{} ago",
+            micro_to_str(time_now_micro().saturating_sub(created_at()))
+        )
+    };
 
-    let link_post = link_relative_post(img.post_id);
-    let link_img = link_relative_post_image_bytes_get_by_hash(img.post_id, img.hash);
-    let link_author = link_relative_profile_gallery(author_username.clone());
+    let link_post = move || link_relative_post(post_id());
+    let link_img = move || link_relative_post_image_bytes_get_by_hash(post_id(), hash());
+    let link_author = move || link_relative_profile_gallery(author_username());
 
     let is_logged_in = move || page.is_logged_in().unwrap_or_default();
-    let is_not_my_post = {
-        let author_username = author_username.clone();
-        move || author_username != page.acc_username()
-    };
+    let is_not_my_post = move || author_username() != page.acc_username();
+    let is_my_post = move || !is_not_my_post();
+    let can_see_hidden = move || page.acc_contains_perm(RoleValue::PermissionSeeHidden);
     let when_show_like_btn = move || is_logged_in() && is_not_my_post();
-    // let link_post = img.get_post_link();
-    // let link_img = img.get_img_link();
 
-    let liked = RwSignal::new(img.liked);
-    let post_like_state = PostLikeState::new_with_data(create_client(), img_post_id.into(), liked);
+    let when_show_image =
+        move || image_exists() && state().is_active() || (can_see_hidden() || is_my_post());
+    let when_hide_image = move || !when_show_image();
+
+    let liked = RwSignal::new(liked_untracked());
+
+    let post_like_state =
+        PostLikeState::new_with_data(create_client(), post_id_untracked().into(), liked);
     let class_like = move || {
         format!(
             "size-6 self-center cursor-pointer {}",
@@ -470,12 +476,12 @@ pub fn GalleryImg(img: Img) -> impl IntoView {
         )
     };
 
-    let container_border_color = move || match (user_state.is_inactive(), post_state.is_inactive())
-    {
-        (true, _) => "border-4 border-base08",
-        (_, true) => "border-4 border-base0A",
-        _ => "",
-    };
+    let container_border_color =
+        move || match (user_state().is_inactive(), post_state().is_inactive()) {
+            (true, _) => "border-4 border-base08",
+            (_, true) => "border-4 border-base0A",
+            _ => "",
+        };
 
     let class_container = move || {
         format!(
@@ -489,7 +495,9 @@ pub fn GalleryImg(img: Img) -> impl IntoView {
             post_like_state.toggle_like().await;
         })
     };
-    // let img_
+
+    let elm_id_img_link = move || elm_id_img_link(post_id());
+    let elm_id_thumbnail_link = move || elm_id_img_thumbnail(post_id());
 
     view! {
         <div
@@ -500,12 +508,12 @@ pub fn GalleryImg(img: Img) -> impl IntoView {
            style:height=value_height
         >
             <div class=class_container>
-                <a id=elm_id_img_link(img_post_id) href=link_post class="opacity-0 flex-col place-content-end absolute left-0 top-0 w-full h-full group-hover:opacity-100 group-hover:bg-linear-to-t from-base01 to-base01/0 z-[11]"></a>
+                <a id=elm_id_img_link href=link_post class="opacity-0 flex-col place-content-end absolute left-0 top-0 w-full h-full group-hover:opacity-100 group-hover:bg-linear-to-t from-base01 to-base01/0 z-[11]"></a>
                 <div class="opacity-0 group-hover:opacity-100 z-[12] absolute left-0 bottom-0 w-full grid grid-cols-[auto_1fr_auto] gap-2 px-2 pb-2">
-                    <Pfp username=author_username.clone() proccesed=author_pfp_proccesed hash=author_pfp_hash class="size-10 shrink-0"/>
+                    <Pfp username=author_username proccesed=author_pfp_proccesed hash=author_pfp_hash class="size-10 shrink-0"/>
                     <div class="grid grid-rows-[auto_auto] justify-start ">
                         <div class="grid grid-cols-[1fr_auto]">
-                            <a href=link_author.clone() class="max-w-full mr-auto text-[1.2rem] text-base0F overflow-hidden text-ellipsis">{author_username}</a>
+                            <a href=link_author class="max-w-full mr-auto text-[1.2rem] text-base0F overflow-hidden text-ellipsis">{author_username}</a>
                             <Show when=when_show_like_btn>
                                 <button on:click=on_like >
                                     <SVGPawHollow class=class_like />
@@ -519,21 +527,21 @@ pub fn GalleryImg(img: Img) -> impl IntoView {
                         </div>
                     </div>
                 </div>
-                <Show when=move || image_exists>
+                <Show when=when_show_image>
                     <img
                         class="relative z-10"
-                        id=elm_id_img_thumbnail(img_post_id)
-                        style:width=value_width2.clone()
-                        style:height=value_height2.clone()
-                        src=link_img.clone()
+                        id=elm_id_thumbnail_link
+                        style:width=value_width
+                        style:height=value_height
+                        src=link_img
                     />
                 </Show>
-                <Show when=move || !image_exists>
+                <Show when=when_hide_image>
                     <div
                         class="relative z-10 border-2 border-base05 bg-base02 grid items-center text-center"
-                        id=elm_id_img_thumbnail(img_post_id)
-                        style:width=value_width3.clone()
-                        style:height=value_height3.clone()
+                        id=elm_id_thumbnail_link
+                        style:width=value_width
+                        style:height=value_height
                     >
                     "No Images"
                     </div>
@@ -552,6 +560,7 @@ pub struct Img {
     pub post_state: PostState,
     pub pfp_hash: i64,
     pub pfp_state: FileImageState,
+    pub state: FileImageState,
     pub hash: i64,
     pub extension: String,
     pub width: u32,
@@ -597,6 +606,7 @@ impl From<PostSearchRes> for Img {
             post_state: post.state,
             pfp_hash: post.pfp_hash,
             pfp_state: post.pfp_state,
+            state: post.image_state,
             width,
             height,
             liked: post.liked,
@@ -689,6 +699,7 @@ impl Img {
             post_state: PostState::Active,
             pfp_hash: 0,
             pfp_state: FileImageState::default(),
+            state: FileImageState::default(),
             hash: 0,
             extension: "webp".to_string(),
             image_exists: false,
@@ -716,6 +727,7 @@ impl Img {
             post_state: PostState::Active,
             pfp_hash: 0,
             pfp_state: FileImageState::default(),
+            state: FileImageState::default(),
             extension: "webp".to_string(),
             image_exists: true,
             liked: false,

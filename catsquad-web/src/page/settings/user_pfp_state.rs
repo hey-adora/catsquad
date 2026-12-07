@@ -66,7 +66,8 @@ where
 
     pub fn is_pfp_active(&self) -> bool {
         let hash = self.pfp_hash.get_untracked();
-        let is_active = self.pfp_state.get_untracked().is_active();
+        let state = self.pfp_state.get_untracked();
+        let is_active = state.is_active();
         is_active || hash == 0
     }
 

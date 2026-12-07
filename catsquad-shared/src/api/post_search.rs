@@ -16,6 +16,7 @@ pub struct PostSearchRes {
     pub tags: String,
     pub liked: bool,
     pub likes: u32,
+    pub image_state: FileImageState,
     pub image_width: u32,
     pub image_height: u32,
     pub image_extension: String,

@@ -20,7 +20,9 @@ pub async fn scan_images_all(
         // TODO implement scanning
         tokio::time::sleep(Duration::from_secs(5)).await;
 
-        db.file_image_update_state(time, image.hash, next_image_state)
+        // db.file_image_update_state(time, image.hash, next_image_state)
+        //     .await?;
+        db.file_image_update_state(time, image.hash, FileImageState::ErrorNSFW)
             .await?;
     }
     Ok(())
