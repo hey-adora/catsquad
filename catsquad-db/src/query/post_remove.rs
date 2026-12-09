@@ -286,8 +286,14 @@ async fn test_post_remove() {
             .user_get_by_username(SessionTokenKind::None, "hey2")
             .await
             .unwrap();
-        let img1 = db.file_image_get_by_hash(666).await.unwrap();
-        let img2 = db.file_image_get_by_hash(667).await.unwrap();
+        let img1 = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 666)
+            .await
+            .unwrap();
+        let img2 = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 667)
+            .await
+            .unwrap();
 
         assert_eq!(user1.used_storage_bytes, 3);
         assert_eq!(user2.used_storage_bytes, 0);
@@ -306,8 +312,11 @@ async fn test_post_remove() {
             .user_get_by_username(SessionTokenKind::None, "hey2")
             .await
             .unwrap();
-        let img1 = db.file_image_get_by_hash(666).await;
-        let img2 = db.file_image_get_by_hash(667).await.unwrap();
+        let img1 = db.file_image_get_by_hash(SessionTokenKind::Root, 666).await;
+        let img2 = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 667)
+            .await
+            .unwrap();
 
         let posts = db.post_get_all().await.unwrap();
         let comments = db.comment_get_all().await.unwrap();

@@ -242,8 +242,14 @@ async fn test_post_update_file_remove() {
             .user_get_by_username(SessionTokenKind::None, user.username.clone())
             .await
             .unwrap();
-        let img1 = db.file_image_get_by_hash(11).await.unwrap();
-        let img2 = db.file_image_get_by_hash(12).await.unwrap();
+        let img1 = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 11)
+            .await
+            .unwrap();
+        let img2 = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 12)
+            .await
+            .unwrap();
 
         assert_eq!(post1.images.len(), 2);
         assert_eq!(post1.images[0].hash, 11);
@@ -295,8 +301,11 @@ async fn test_post_update_file_remove() {
             .user_get_by_username(SessionTokenKind::None, user.username.clone())
             .await
             .unwrap();
-        let img1 = db.file_image_get_by_hash(11).await;
-        let img2 = db.file_image_get_by_hash(12).await.unwrap();
+        let img1 = db.file_image_get_by_hash(SessionTokenKind::Root, 11).await;
+        let img2 = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 12)
+            .await
+            .unwrap();
 
         assert_eq!(post1_file, 0);
         assert_eq!(post1.images.len(), 1);
@@ -321,8 +330,11 @@ async fn test_post_update_file_remove() {
             .user_get_by_username(SessionTokenKind::None, user.username.clone())
             .await
             .unwrap();
-        let img1 = db.file_image_get_by_hash(11).await;
-        let img2 = db.file_image_get_by_hash(12).await.unwrap();
+        let img1 = db.file_image_get_by_hash(SessionTokenKind::Root, 11).await;
+        let img2 = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 12)
+            .await
+            .unwrap();
 
         assert_eq!(post1_file, 1);
         assert_eq!(post1.images.len(), 0);

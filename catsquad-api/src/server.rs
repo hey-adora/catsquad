@@ -314,6 +314,15 @@ pub async fn app(state: AppState) -> Router {
         )
         .route(cs::LINK_API_USER_UPDATE_STATE, post(api::user_update_state))
         .route(cs::LINK_API_COMMENT_SEARCH, get(api::comment_search))
+        .route(cs::LINK_API_IMAGE_SEARCH, get(api::file_image_search))
+        .route(
+            cs::LINK_API_FILE_IMAGE_BYTES_GET_BY_HASH,
+            get(api::file_image_bytes_get_by_hash),
+        )
+        .route(
+            cs::LINK_API_FILE_THUMBNAIL_BYTES_GET_BY_HASH,
+            get(api::file_image_bytes_get_by_hash),
+        )
         .route(
             cs::LINK_API_POST_IMAGE_BYTES_GET_BY_HASH,
             get(api::post_file_bytes_get_by_hash),

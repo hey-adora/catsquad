@@ -393,7 +393,7 @@ async fn test_proccess_images_all() {
         let img2 = server
             .state
             .db
-            .file_image_get_by_hash(input2_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input2_img.hash)
             .await
             .unwrap();
 
@@ -413,7 +413,7 @@ async fn test_proccess_images_all() {
         let result = server
             .state
             .db
-            .file_image_get_by_hash(input2_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input2_img.hash)
             .await;
 
         // gets the same post

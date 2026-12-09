@@ -11,7 +11,7 @@ pub fn PostProfile(
     let author_username = move || post_api.author_username.get();
     let author_link = move || post_api.author_link.get();
     let pfp_hash = move || post_api.author_pfp_hash.get();
-    let pfp_proccesed = move || post_api.author_pfp_state.get().is_active();
+    let pfp_state = move || post_api.author_pfp_state.get();
     let followers = move || post_api.followers.get();
     let liked = post_api.liked;
     let followed = post_api.followed;
@@ -20,7 +20,7 @@ pub fn PostProfile(
 
     view! {
         <div class="grid gap-2 justify-start grid-cols-[auto_auto_1fr] grid-rows-[auto]">
-            <Pfp class="h-[3rem] w-[3rem] shrink-0" username=author_username.clone() proccesed=pfp_proccesed hash=pfp_hash />
+            <Pfp class="h-[3rem] w-[3rem] shrink-0" username=author_username.clone() state=pfp_state hash=pfp_hash />
             <div class="grid justify-start place-content-start grid-rows-[auto_auto] grid-cols-[auto]">
                 <a class="overflow-hidden whitespace-nowrap text-ellipsis max-w-full" href=author_link >
                     <span class="text-base03">"by "</span>

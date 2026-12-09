@@ -37,7 +37,7 @@ pub fn ProfileAuthor(
 
     let author_username = author_state.username;
     let author_pfp_hash = author_state.pfp_hash;
-    let author_pfp_proccesed = move || author_state.pfp_state.get().is_active();
+    let author_pfp_state = move || author_state.pfp_state.get();
     let created_at = author_state.created_at;
     let author_followed = author_state.followed;
 
@@ -93,7 +93,7 @@ pub fn ProfileAuthor(
     view! {
         <div class=" sm:hidden grid grid-rows-[auto_auto] gap-2 max-w-full overflow-hidden ">
             <div class="grid grid-cols-[auto_1fr] justify-start  px-2 gap-2 mb-2 " >
-                <Pfp username=author_username proccesed=author_pfp_proccesed hash=author_pfp_hash class="self-start size-[3.2rem] shrink-0"/>
+                <Pfp username=author_username state=author_pfp_state hash=author_pfp_hash class="self-start size-[3.2rem] shrink-0"/>
                 <div class="grid grid-rows-[auto_auto_auto] gap-1">
                     <ul class="grid grid-cols-[auto_auto_auto] justify-start ml-[1rem] whitespace-nowrap gap-[1.5rem] text-[0.8rem] list-disc">
                         <li>"followers "{followers_count}</li>
@@ -130,7 +130,7 @@ pub fn ProfileAuthor(
                     </div>
                 </div>
                 <div class="place-items-center grid grid-cols-[auto_auto] gap-4 ">
-                    <Pfp username=author_username proccesed=author_pfp_proccesed hash=author_pfp_hash class="self-start size-[5rem] shrink-0"/>
+                    <Pfp username=author_username state=author_pfp_state hash=author_pfp_hash class="self-start size-[5rem] shrink-0"/>
                     <div class="grid grid-rows-[auto_auto_auto] gap-2 place-items-start" >
                         <p class="text-[1.2rem] leading-[1.2rem] font-medium text-base0F max-w-[10rem] break-all ">
                                 { author_username }

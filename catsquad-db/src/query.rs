@@ -26,6 +26,7 @@ pub mod file_image_get_by_hash;
 pub mod file_image_get_by_state;
 pub mod file_image_remove;
 pub mod file_image_remove_tx;
+pub mod file_image_search;
 pub mod file_image_update_state;
 pub mod follow_add;
 pub mod follow_get_all;

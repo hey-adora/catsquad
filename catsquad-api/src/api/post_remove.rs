@@ -87,6 +87,7 @@ mod test_utils {
 #[tokio::test]
 async fn test_api_post_remove() {
     use catsquad_log::prelude::*;
+    use catsquad_shared::SessionTokenKind;
     use catsquad_shared::{PostGetByKeyErr, PostState};
 
     init_log();
@@ -169,20 +170,19 @@ async fn test_api_post_remove() {
 
     // assert success
     {
-        use catsquad_db::DbFileImageGetByHashErr;
-
         use crate::process_images::proccess_images_all;
+        use catsquad_db::DbFileImageGetByHashErr;
 
         let img1 = server
             .state
             .db
-            .file_image_get_by_hash(input1_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input1_img.hash)
             .await
             .unwrap();
         let img2 = server
             .state
             .db
-            .file_image_get_by_hash(input2_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input2_img.hash)
             .await
             .unwrap();
 
@@ -207,12 +207,12 @@ async fn test_api_post_remove() {
         let img1 = server
             .state
             .db
-            .file_image_get_by_hash(input1_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input1_img.hash)
             .await;
         let img2 = server
             .state
             .db
-            .file_image_get_by_hash(input2_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input2_img.hash)
             .await
             .unwrap();
         let post1 = server.post_get_by_id(post1.id, session_key1).await;

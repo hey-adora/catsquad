@@ -135,7 +135,7 @@ impl Db {
 
         tx.commit()
             .await
-            .inspect_err(|err| error!("follow_add {err}"))?;
+            .inspect_err(|err| error!("role_add {err}"))?;
 
         let role = DbRole {
             id: role_id,

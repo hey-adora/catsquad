@@ -184,6 +184,7 @@ mod test_utils {
 async fn test_api_user_update_pfp() {
     use crate::process_images::proccess_images_all;
     use catsquad_db::DbFileImageGetByHashErr;
+    use catsquad_shared::SessionTokenKind;
     use catsquad_shared::UUID_ZERO;
     use tokio::fs;
 
@@ -214,14 +215,14 @@ async fn test_api_user_update_pfp() {
         let img1 = server
             .state
             .db
-            .file_image_get_by_hash(input1_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input1_img.hash)
             .await
             .unwrap();
 
         let img2 = server
             .state
             .db
-            .file_image_get_by_hash(input2_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input2_img.hash)
             .await;
 
         let user1 = server.user_get_by_username("hey", UUID_ZERO).await.unwrap();
@@ -257,14 +258,14 @@ async fn test_api_user_update_pfp() {
         let img1 = server
             .state
             .db
-            .file_image_get_by_hash(input1_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input1_img.hash)
             .await
             .unwrap();
 
         let img2 = server
             .state
             .db
-            .file_image_get_by_hash(input2_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input2_img.hash)
             .await;
 
         assert_eq!(img1.used_count, 1);
@@ -289,13 +290,13 @@ async fn test_api_user_update_pfp() {
         let img1 = server
             .state
             .db
-            .file_image_get_by_hash(input1_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input1_img.hash)
             .await;
 
         let img2 = server
             .state
             .db
-            .file_image_get_by_hash(input2_img.hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, input2_img.hash)
             .await
             .unwrap();
 

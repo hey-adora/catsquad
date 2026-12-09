@@ -9,7 +9,7 @@ use axum::{
     http::StatusCode,
     response::IntoResponse,
 };
-use catsquad_db::DbPostImageGetByHashErr;
+use catsquad_db::{DbFileImage, DbPostImageGetByHashErr};
 use catsquad_log::prelude::*;
 use catsquad_shared::{
     FILE_IMAGE_THUMBNAIL_EXTENSION, PostImageBytesGetByHashErr, PostImageBytesGetByHashParams,
@@ -41,7 +41,35 @@ fn status_code(result: &Result<(Vec<u8>, String), PostImageBytesGetByHashErr>) -
     }
 }
 
-pub async fn get_file_image(
+pub async fn read_file_image(
+    app: &AppState,
+    image: DbFileImage,
+    thumbnail: bool,
+) -> anyhow::Result<(Vec<u8>, String)> {
+    // TODO OPTIMIZE THIS BULLSH*T
+
+    let storage_path = app.get_storage_path().await;
+    let hash_str = i64_to_str(image.hash);
+
+    let (file_extension, path) = if thumbnail {
+        let extension = FILE_IMAGE_THUMBNAIL_EXTENSION.to_string();
+        let path = thumbnail_file_path(storage_path, hash_str);
+
+        (extension, path)
+    } else {
+        let extension = image.extension;
+        let path = storage_file_path(storage_path, hash_str, &extension);
+        (extension, path)
+    };
+
+    let bytes = fs::read(&path)
+        .await
+        .inspect_err(|err| error!("{path:?} {err}"))?;
+
+    Ok((bytes, file_extension))
+}
+
+pub async fn read_post_file_image(
     app: AppState,
     auth_session_token: SessionTokenV2,
     post_id: i64,
@@ -55,26 +83,10 @@ pub async fn get_file_image(
             .await
             .map_err(from_post_image_get_by_hash_err)?;
 
-        // TODO OPTIMIZE THIS BULLSH*T
-
-        let storage_path = app.get_storage_path().await;
-        let hash_str = i64_to_str(image.hash);
-
-        let (file_extension, path) = if thumbnail {
-            let extension = FILE_IMAGE_THUMBNAIL_EXTENSION.to_string();
-            let path = thumbnail_file_path(storage_path, hash_str);
-
-            (extension, path)
-        } else {
-            let extension = image.extension;
-            let path = storage_file_path(storage_path, hash_str, &extension);
-            (extension, path)
-        };
-
-        let bytes = fs::read(&path)
+        let (bytes, file_extension) = read_file_image(&app, image, thumbnail)
             .await
-            .inspect_err(|err| error!("{path:?} {err}"))
-            .map_err(from_io_err_original)?;
+            .map_err(|_| PostImageBytesGetByHashErr::InternalServerErr)?;
+
         Ok((bytes, file_extension))
     };
 
@@ -94,7 +106,7 @@ pub async fn post_file_bytes_get_by_hash(
     let post_id = params.post_id;
     let file_hash = params.file_hash;
 
-    get_file_image(app, auth_session_token, post_id, file_hash, false).await
+    read_post_file_image(app, auth_session_token, post_id, file_hash, false).await
 }
 
 #[cfg(test)]

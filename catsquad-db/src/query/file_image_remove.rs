@@ -33,7 +33,6 @@ impl Db {
                 .bind(file_hash)
                 .fetch_one(&mut *tx)
                 .await;
-
             debug!("query {query}, result: {result:#?}");
 
             let result: (i64, i64) = match result {
@@ -262,7 +261,7 @@ async fn test_file_image_remove() {
 
         let post2 = db.post_get_by_id(user_token, post2.id).await.unwrap();
 
-        let file_img1 = db.file_image_get_by_hash(12).await;
+        let file_img1 = db.file_image_get_by_hash(SessionTokenKind::Root, 12).await;
 
         let user1 = db
             .user_get_by_username(SessionTokenKind::None, user.username.clone())

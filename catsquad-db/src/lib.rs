@@ -31,6 +31,7 @@ pub use query::file_image_add_tx::*;
 pub use query::file_image_get_all::*;
 pub use query::file_image_get_by_hash::*;
 pub use query::file_image_remove_tx::*;
+pub use query::file_image_search::*;
 pub use query::follow_add::*;
 pub use query::follow_get_all::*;
 pub use query::follow_remove::*;

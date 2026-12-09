@@ -1087,6 +1087,22 @@ where
         ))
     }
 
+    pub fn file_image_bytes_get_by_hash(
+        &self,
+        file_hash: i64,
+    ) -> Builder<TSender, Vec<u8>, cs::FileImageBytesGetByHashErr> {
+        self.get(cs::link_relative_file_image_bytes_get_by_hash(file_hash))
+    }
+
+    pub fn file_thumbnail_bytes_get_by_hash(
+        &self,
+        file_hash: i64,
+    ) -> Builder<TSender, Vec<u8>, cs::FileImageBytesGetByHashErr> {
+        self.get(cs::link_relative_file_thumbnail_bytes_get_by_hash(
+            file_hash,
+        ))
+    }
+
     pub fn post_file_bytes_get_by_hash(
         &self,
         post_id: i64,
@@ -1105,6 +1121,12 @@ where
         self.get(cs::link_relative_post_thumbnail_bytes_get_by_hash(
             post_id, file_hash,
         ))
+    }
+
+    pub fn file_image_search(
+        &self,
+    ) -> Builder<TSender, Vec<cs::FileImageSearch>, cs::FileImageSearchErr> {
+        self.get(cs::link_relative_file_image_search())
     }
 
     pub fn post_search(

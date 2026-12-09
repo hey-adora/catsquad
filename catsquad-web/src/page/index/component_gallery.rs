@@ -424,7 +424,7 @@ pub fn GalleryImg(#[prop(into)] img: Signal<Img>) -> impl IntoView {
     let view_height = move || img.with(|img| img.view_height);
     let author_username = move || img.with(|img| img.username.clone());
     let author_pfp_hash = move || img.with(|img| img.pfp_hash);
-    let author_pfp_proccesed = move || img.with(|img| img.pfp_state.is_active());
+    let author_pfp_state = move || img.with(|img| img.pfp_state);
     let image_exists = move || img.with(|img| img.image_exists);
     let likes = move || img.with(|img| img.likes);
     let liked_untracked = move || img.with_untracked(|img| img.liked);
@@ -510,7 +510,7 @@ pub fn GalleryImg(#[prop(into)] img: Signal<Img>) -> impl IntoView {
             <div class=class_container>
                 <a id=elm_id_img_link href=link_post class="opacity-0 flex-col place-content-end absolute left-0 top-0 w-full h-full group-hover:opacity-100 group-hover:bg-linear-to-t from-base01 to-base01/0 z-[11]"></a>
                 <div class="opacity-0 group-hover:opacity-100 z-[12] absolute left-0 bottom-0 w-full grid grid-cols-[auto_1fr_auto] gap-2 px-2 pb-2">
-                    <Pfp username=author_username proccesed=author_pfp_proccesed hash=author_pfp_hash class="size-10 shrink-0"/>
+                    <Pfp username=author_username state=author_pfp_state hash=author_pfp_hash class="size-10 shrink-0"/>
                     <div class="grid grid-rows-[auto_auto] justify-start ">
                         <div class="grid grid-cols-[1fr_auto]">
                             <a href=link_author class="max-w-full mr-auto text-[1.2rem] text-base0F overflow-hidden text-ellipsis">{author_username}</a>

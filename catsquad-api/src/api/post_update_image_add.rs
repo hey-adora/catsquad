@@ -509,7 +509,7 @@ pub async fn post_update_image_add(
     (status_code, Json(result))
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test_server"))]
 mod test_utils {
     use std::path::{Path, PathBuf};
 

@@ -1,5 +1,5 @@
 use crate::{
-    api::post_image_bytes_get_by_hash::get_file_image, auth::SessionTokenV2, state::AppState,
+    api::post_image_bytes_get_by_hash::read_post_file_image, auth::SessionTokenV2, state::AppState,
 };
 use axum::{
     extract::{Path, State},
@@ -17,7 +17,7 @@ pub async fn post_thumbnail_bytes_get_by_hash(
     let post_id = params.post_id;
     let file_hash = params.file_hash;
 
-    get_file_image(app, auth_session_token, post_id, file_hash, true).await
+    read_post_file_image(app, auth_session_token, post_id, file_hash, true).await
 }
 
 #[cfg(test)]

@@ -121,6 +121,7 @@ impl Db {
 #[tokio::test]
 async fn test_user_update_pfp() {
     use crate::{DbFileImageGetByHashErr, user_add_for_testing};
+    use catsquad_shared::SessionTokenKind;
 
     init_log();
 
@@ -129,7 +130,7 @@ async fn test_user_update_pfp() {
     let user1 = user_add_for_testing(&db, 0, "hey", "pss", "hey@heyadora.com", 10, 10).await;
     let user2 = user_add_for_testing(&db, 0, "hey2", "pss", "hey2@heyadora.com", 10, 10).await;
 
-    let result = db.file_image_get_by_hash(666).await;
+    let result = db.file_image_get_by_hash(SessionTokenKind::Root, 666).await;
 
     assert!(matches!(result, Err(DbFileImageGetByHashErr::NotFound)));
     assert_eq!(user1.pfp_image_hash, 0);
@@ -155,7 +156,10 @@ async fn test_user_update_pfp() {
                 )
                 .await;
 
-            let image = db.file_image_get_by_hash(666).await.unwrap();
+            let image = db
+                .file_image_get_by_hash(SessionTokenKind::Root, 666)
+                .await
+                .unwrap();
             assert_eq!(image.hash, 666);
             assert_eq!(image.used_count, 1);
 
@@ -183,10 +187,13 @@ async fn test_user_update_pfp() {
             )
             .await;
 
-        let result = db.file_image_get_by_hash(666).await;
+        let result = db.file_image_get_by_hash(SessionTokenKind::Root, 666).await;
         assert!(matches!(result, Err(DbFileImageGetByHashErr::NotFound)));
 
-        let image = db.file_image_get_by_hash(667).await.unwrap();
+        let image = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 667)
+            .await
+            .unwrap();
         assert_eq!(image.hash, 667);
         assert_eq!(image.used_count, 1);
     }
@@ -203,7 +210,10 @@ async fn test_user_update_pfp() {
             .await
             .unwrap();
 
-        let image = db.file_image_get_by_hash(667).await.unwrap();
+        let image = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 667)
+            .await
+            .unwrap();
         assert_eq!(image.hash, 667);
         assert_eq!(image.used_count, 2);
 
@@ -220,11 +230,17 @@ async fn test_user_update_pfp() {
             )
             .await;
 
-        let image = db.file_image_get_by_hash(667).await.unwrap();
+        let image = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 667)
+            .await
+            .unwrap();
         assert_eq!(image.hash, 667);
         assert_eq!(image.used_count, 1);
 
-        let image = db.file_image_get_by_hash(666).await.unwrap();
+        let image = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 666)
+            .await
+            .unwrap();
         assert_eq!(image.hash, 666);
         assert_eq!(image.used_count, 1);
     }
@@ -244,11 +260,17 @@ async fn test_user_update_pfp() {
             )
             .await;
 
-        let image = db.file_image_get_by_hash(667).await.unwrap();
+        let image = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 667)
+            .await
+            .unwrap();
         assert_eq!(image.hash, 667);
         assert_eq!(image.used_count, 1);
 
-        let image = db.file_image_get_by_hash(666).await.unwrap();
+        let image = db
+            .file_image_get_by_hash(SessionTokenKind::Root, 666)
+            .await
+            .unwrap();
         assert_eq!(image.hash, 666);
         assert_eq!(image.used_count, 2);
     }

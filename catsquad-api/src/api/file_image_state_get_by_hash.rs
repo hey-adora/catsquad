@@ -7,6 +7,7 @@ use axum::{
 use catsquad_db::{DbFileImage, DbFileImageGetByHashErr};
 use catsquad_shared::{
     FileImageGetStateByHashParams, FileImageGetStateByHashRes, FileImageStateGetByHashErr,
+    SessionTokenKind,
 };
 
 use crate::state::AppState;
@@ -18,6 +19,7 @@ fn from_file_image(value: DbFileImage) -> FileImageGetStateByHashRes {
 fn from_file_image_get_by_hash_err(value: DbFileImageGetByHashErr) -> FileImageStateGetByHashErr {
     match value {
         DbFileImageGetByHashErr::NotFound => FileImageStateGetByHashErr::FileNotFound,
+        DbFileImageGetByHashErr::Unauthorized(_) => FileImageStateGetByHashErr::InternalServerErr,
         DbFileImageGetByHashErr::Db(_) => FileImageStateGetByHashErr::InternalServerErr,
     }
 }
@@ -39,9 +41,10 @@ pub async fn file_image_state_get_by_hash(
     let file_hash = params.file_hash;
 
     let inner = async || -> Result<FileImageGetStateByHashRes, FileImageStateGetByHashErr> {
+        // anyone can see an image state, so usnig root perms is fine here
         let image = app
             .db
-            .file_image_get_by_hash(file_hash)
+            .file_image_get_by_hash(SessionTokenKind::Root, file_hash)
             .await
             .map_err(from_file_image_get_by_hash_err)?;
 

@@ -10,9 +10,9 @@ pub fn PfpAcc(
     let page = PageState::get();
     let username = move || page.acc_username.get();
     let hash = move || page.acc_pfp_hash.get();
-    let proccesed = move || page.acc_pfp_state.get().is_active();
+    let state = move || page.acc_pfp_state.get();
 
     view! {
-        <Pfp is_loading username proccesed no_link hash=hash class=class/>
+        <Pfp is_loading username state no_link hash=hash class=class/>
     }
 }

@@ -1,4 +1,6 @@
-use catsquad_shared::{link_relative_profile_gallery, link_relative_user_pfp_get_bytes};
+use catsquad_shared::{
+    FileImageState, link_relative_profile_gallery, link_relative_user_pfp_get_bytes,
+};
 use leptos::prelude::*;
 
 #[component]
@@ -8,7 +10,7 @@ pub fn Pfp(
     #[prop(optional, into)] hash: Signal<i64>,
     #[prop(optional, into)] no_link: Signal<bool>,
     #[prop(optional, into)] is_loading: Signal<bool>,
-    #[prop(default = true.into(), into)] proccesed: Signal<bool>, // TODO change this to FileImageState
+    #[prop(optional, into)] state: Signal<FileImageState>,
 ) -> impl IntoView {
     let link_img = move || {
         let hash = hash.get();
@@ -24,9 +26,15 @@ pub fn Pfp(
         format!("url(\"{}\")", link)
     };
     let is_proccesed = move || {
-        !is_loading.get() && proccesed.get() && !username.with(|v| v.is_empty()) && hash.get() != 0
+        !is_loading.get()
+            && state.get().is_active()
+            && !username.with(|v| v.is_empty())
+            && hash.get() != 0
     };
+    let is_unproccesed = move || !is_proccesed();
+
     let link_profile = move || link_relative_profile_gallery(username.get());
+
     let class_proccesed = move || format!("bg-cover bg-center rounded-full {}", class.get());
     let class_unproccesed = move || {
         format!(
@@ -34,11 +42,12 @@ pub fn Pfp(
             class.get()
         )
     };
-    let when_pfp_is_unproccesed = move || !is_proccesed();
+
     let when_no_link = move || no_link.get();
     let when_yes_link = move || !when_no_link();
-    let text = move || match (is_loading.get(), proccesed.get(), hash.get() != 0) {
-        (false, false, true) => "proccessing...",
+
+    let text = move || match (is_loading.get(), state.get().is_active(), hash.get() != 0) {
+        (false, false, true) => state.get().as_str(),
         (true, _, _) => "uploading...",
         _ => "",
     };
@@ -61,7 +70,7 @@ pub fn Pfp(
                 </div>
             </Show>
         </Show>
-        <Show when=when_pfp_is_unproccesed>
+        <Show when=is_unproccesed>
             <div class=class_unproccesed>
                 {text}
             </div>

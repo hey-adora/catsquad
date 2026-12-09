@@ -85,7 +85,7 @@ pub async fn post_add(
     (status_code, Json(result))
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test_server"))]
 mod test_utils {
     use axum::http::header;
     use catsquad_shared::{self as cs, Uuid, uuid_to_str};

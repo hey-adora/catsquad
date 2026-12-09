@@ -20,8 +20,11 @@ pub const ROLE_VALUE_PERMISSION_USER_REMOVE_BY_USERNAMES: &'static str =
 pub const ROLE_VALUE_PERMISSION_SEE_HIDDEN: &'static str = "permission_see_hidden";
 pub const ROLE_VALUE_PERMISSION_SEE_POST_CONTROLS: &'static str = "permission_see_post_controls";
 pub const ROLE_VALUE_PERMISSION_SEE_ADMIN_CONTROLS: &'static str = "permission_see_admin_controls";
+pub const ROLE_VALUE_PERMISSION_IMAGE_SEARCH: &'static str = "permission_image_search";
+pub const ROLE_VALUE_PERMISSION_IMAGE_DIRECT_ACCESS: &'static str =
+    "permission_image_direct_access";
 
-pub const ROLES_ALL: [RoleValue; 10] = [
+pub const ROLES_ALL: [RoleValue; 12] = [
     RoleValue::PermissionRoleAdd,
     RoleValue::PermissionRoleRemove,
     RoleValue::PermissionRoleOrd,
@@ -32,6 +35,8 @@ pub const ROLES_ALL: [RoleValue; 10] = [
     RoleValue::PermissionUserRemoveByUsername,
     RoleValue::PermissionUserSearch,
     RoleValue::PermissionUserUserUpdateState,
+    RoleValue::PermissionImageSearch,
+    RoleValue::PermissionImageDirectAccess,
 ];
 
 pub fn link_relative_role_add(role_name: impl Display) -> String {
@@ -45,7 +50,9 @@ pub struct RoleRes {
     pub values: Vec<String>,
 }
 
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Copy, Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq, PartialOrd, Ord,
+)]
 pub enum RoleValue {
     PermissionRoleAdd,
     PermissionRoleRemove,
@@ -57,6 +64,51 @@ pub enum RoleValue {
     PermissionUserRemoveByUsername,
     PermissionUserSearch,
     PermissionUserUserUpdateState,
+    PermissionImageSearch,
+    PermissionImageDirectAccess,
+}
+
+impl RoleValue {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::PermissionRoleAdd => ROLE_VALUE_PERMISSION_ROLE_ADD,
+            Self::PermissionRoleRemove => ROLE_VALUE_PERMISSION_ROLE_REMOVE,
+            Self::PermissionRoleOrd => ROLE_VALUE_PERMISSION_ROLE_ORD,
+            Self::PermissionRoleUpdateValue => ROLE_VALUE_PERMISSION_ROLE_UPDATE_VALUE,
+            Self::PermissionUserSearch => ROLE_VALUE_PERMISSION_USER_SEARCH,
+            Self::PermissionUserUserUpdateState => ROLE_VALUE_PERMISSION_USER_UPDATE_STATE,
+            Self::PermissionUserRemoveByUsername => ROLE_VALUE_PERMISSION_USER_REMOVE_BY_USERNAMES,
+            Self::PermissionSeeHidden => ROLE_VALUE_PERMISSION_SEE_HIDDEN,
+            Self::PermissionSeePostControls => ROLE_VALUE_PERMISSION_SEE_POST_CONTROLS,
+            Self::PermissionSeeAdminControls => ROLE_VALUE_PERMISSION_SEE_ADMIN_CONTROLS,
+            Self::PermissionImageSearch => ROLE_VALUE_PERMISSION_IMAGE_SEARCH,
+            Self::PermissionImageDirectAccess => ROLE_VALUE_PERMISSION_IMAGE_DIRECT_ACCESS,
+        }
+    }
+}
+
+impl TryFrom<&str> for RoleValue {
+    type Error = anyhow::Error;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        let result = match value {
+            ROLE_VALUE_PERMISSION_ROLE_ADD => Self::PermissionRoleAdd,
+            ROLE_VALUE_PERMISSION_ROLE_REMOVE => Self::PermissionRoleRemove,
+            ROLE_VALUE_PERMISSION_ROLE_ORD => Self::PermissionRoleOrd,
+            ROLE_VALUE_PERMISSION_ROLE_UPDATE_VALUE => Self::PermissionRoleUpdateValue,
+            ROLE_VALUE_PERMISSION_USER_SEARCH => Self::PermissionUserSearch,
+            ROLE_VALUE_PERMISSION_USER_UPDATE_STATE => Self::PermissionUserUserUpdateState,
+            ROLE_VALUE_PERMISSION_USER_REMOVE_BY_USERNAMES => Self::PermissionUserRemoveByUsername,
+            ROLE_VALUE_PERMISSION_SEE_HIDDEN => Self::PermissionSeeHidden,
+            ROLE_VALUE_PERMISSION_SEE_POST_CONTROLS => Self::PermissionSeePostControls,
+            ROLE_VALUE_PERMISSION_SEE_ADMIN_CONTROLS => Self::PermissionSeeAdminControls,
+            ROLE_VALUE_PERMISSION_IMAGE_SEARCH => Self::PermissionImageSearch,
+            ROLE_VALUE_PERMISSION_IMAGE_DIRECT_ACCESS => Self::PermissionImageDirectAccess,
+            _ => return Err(anyhow!("invalid value \"{value}\"")),
+        };
+
+        Ok(result)
+    }
 }
 
 pub fn contains_perms<T1, T2>(expected_perms: &[T1], perms: &[T2]) -> bool
@@ -174,48 +226,9 @@ pub fn role_extract_permission_user_search(roles_values: &[String]) -> bool {
         .any(|v| v == RoleValue::PermissionUserSearch.as_str())
 }
 
-impl RoleValue {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::PermissionRoleAdd => ROLE_VALUE_PERMISSION_ROLE_ADD,
-            Self::PermissionRoleRemove => ROLE_VALUE_PERMISSION_ROLE_REMOVE,
-            Self::PermissionRoleOrd => ROLE_VALUE_PERMISSION_ROLE_ORD,
-            Self::PermissionRoleUpdateValue => ROLE_VALUE_PERMISSION_ROLE_UPDATE_VALUE,
-            Self::PermissionUserSearch => ROLE_VALUE_PERMISSION_USER_SEARCH,
-            Self::PermissionUserUserUpdateState => ROLE_VALUE_PERMISSION_USER_UPDATE_STATE,
-            Self::PermissionUserRemoveByUsername => ROLE_VALUE_PERMISSION_USER_REMOVE_BY_USERNAMES,
-            Self::PermissionSeeHidden => ROLE_VALUE_PERMISSION_SEE_HIDDEN,
-            Self::PermissionSeePostControls => ROLE_VALUE_PERMISSION_SEE_POST_CONTROLS,
-            Self::PermissionSeeAdminControls => ROLE_VALUE_PERMISSION_SEE_ADMIN_CONTROLS,
-        }
-    }
-}
-
 impl From<RoleValue> for String {
     fn from(value: RoleValue) -> Self {
         value.to_string()
-    }
-}
-
-impl TryFrom<&str> for RoleValue {
-    type Error = anyhow::Error;
-
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
-        let result = match value {
-            ROLE_VALUE_PERMISSION_ROLE_ADD => Self::PermissionRoleAdd,
-            ROLE_VALUE_PERMISSION_ROLE_REMOVE => Self::PermissionRoleRemove,
-            ROLE_VALUE_PERMISSION_ROLE_ORD => Self::PermissionRoleOrd,
-            ROLE_VALUE_PERMISSION_ROLE_UPDATE_VALUE => Self::PermissionRoleUpdateValue,
-            ROLE_VALUE_PERMISSION_USER_SEARCH => Self::PermissionUserSearch,
-            ROLE_VALUE_PERMISSION_USER_UPDATE_STATE => Self::PermissionUserUserUpdateState,
-            ROLE_VALUE_PERMISSION_USER_REMOVE_BY_USERNAMES => Self::PermissionUserRemoveByUsername,
-            ROLE_VALUE_PERMISSION_SEE_HIDDEN => Self::PermissionSeeHidden,
-            ROLE_VALUE_PERMISSION_SEE_POST_CONTROLS => Self::PermissionSeePostControls,
-            ROLE_VALUE_PERMISSION_SEE_ADMIN_CONTROLS => Self::PermissionSeeAdminControls,
-            _ => return Err(anyhow!("invalid value \"{value}\"")),
-        };
-
-        Ok(result)
     }
 }
 
