@@ -10,7 +10,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     middleware,
-    routing::{delete, get, post},
+    routing::{delete, get, patch, post},
 };
 use axum_client_ip::ClientIpSource;
 use catsquad_log::prelude::*;
@@ -315,6 +315,10 @@ pub async fn app(state: AppState) -> Router {
         .route(cs::LINK_API_USER_UPDATE_STATE, post(api::user_update_state))
         .route(cs::LINK_API_COMMENT_SEARCH, get(api::comment_search))
         .route(cs::LINK_API_IMAGE_SEARCH, get(api::file_image_search))
+        .route(
+            cs::LINK_API_FILE_IMAGE_UPDATE_STATE,
+            patch(api::file_image_update_state),
+        )
         .route(
             cs::LINK_API_FILE_IMAGE_BYTES_GET_BY_HASH,
             get(api::file_image_bytes_get_by_hash),

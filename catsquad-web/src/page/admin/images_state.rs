@@ -1,6 +1,7 @@
+use anyhow::anyhow;
 use catsquad_client::{Client, Response, Sender};
 use catsquad_log::prelude::*;
-use catsquad_shared::{FileImageSearch, Uuid};
+use catsquad_shared::{FileImageSearch, FileImageState, Uuid};
 use leptos::prelude::*;
 use std::fmt::Debug;
 
@@ -93,6 +94,69 @@ where
 
         self.images.set(images);
     }
+
+    async fn update_state_req(&self, image_hash: i64, state: FileImageState) -> anyhow::Result<()> {
+        let client = self.client.get_value();
+
+        let result = client
+            .file_image_update_state(image_hash, state)
+            .send()
+            .await
+            .into_json()
+            .await;
+
+        match result {
+            Ok(_) => (),
+            Err(err) => {
+                error!("{err}");
+                return Err(anyhow!("{err}"));
+            }
+        }
+
+        self.images.update(|imgs| {
+            let Some(img) = imgs.iter_mut().find(|img| img.hash == image_hash) else {
+                warn!(
+                    "weird, missing img {image_hash} from the list, failed to set state {}",
+                    state.as_str()
+                );
+                return;
+            };
+            img.state = state;
+        });
+
+        self.checked_images.update(|hashes| {
+            let Some(pos) = hashes.iter().position(|hash| *hash == image_hash) else {
+                warn!(
+                    "weird, missing img {image_hash} from the list, failed to set state {}",
+                    state.as_str()
+                );
+                return;
+            };
+            hashes.remove(pos);
+        });
+
+        Ok(())
+    }
+
+    pub async fn update_selected_state(&self, state: FileImageState) {
+        let hashes = self.get_checked_images_untrcked();
+        let mut errors = String::new();
+
+        self.err_general.update(|err| err.clear());
+
+        for hash in hashes {
+            let result = self.update_state_req(hash, state).await;
+            let err = match result {
+                Ok(_) => continue,
+                Err(err) => err,
+            };
+            errors.push_str(err.to_string().as_str());
+        }
+
+        if !errors.is_empty() {
+            self.err_general.set(errors);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -140,5 +204,54 @@ async fn test_images_search() {
         roles_state.init().await;
         let imgs = roles_state.images.get_untracked();
         assert_eq!(imgs[0].hash, img0.hash);
+    }
+
+    // assert check all
+    {
+        let checked = roles_state.get_checked_images_untrcked();
+        assert_eq!(checked.len(), 0);
+        roles_state.check_all.set(true);
+        let checked = roles_state.get_checked_images_untrcked();
+        assert_eq!(checked.len(), 1);
+        roles_state.check_all.set(false);
+        let checked = roles_state.get_checked_images_untrcked();
+        assert_eq!(checked.len(), 0);
+    }
+
+    // assert update state - nothing checked
+    {
+        roles_state
+            .update_selected_state(FileImageState::Active)
+            .await;
+
+        let imgs = roles_state.images.get_untracked();
+        assert_eq!(imgs[0].state, FileImageState::default());
+    }
+
+    // assert update state - one check
+    {
+        use catsquad_shared::SessionTokenKind;
+
+        roles_state.add_checked(img0.hash);
+
+        let checked_before = roles_state.checked_images.get_untracked();
+
+        roles_state
+            .update_selected_state(FileImageState::Active)
+            .await;
+
+        let checked_after = roles_state.checked_images.get_untracked();
+        let imgs_after = roles_state.images.get_untracked();
+        let img_after = server
+            .state
+            .db
+            .file_image_get_by_hash(SessionTokenKind::Root, img0.hash)
+            .await
+            .unwrap();
+
+        assert_eq!(checked_before, vec![img0.hash]);
+        assert_eq!(checked_after, vec![] as Vec<i64>);
+        assert_eq!(imgs_after[0].state, FileImageState::Active);
+        assert_eq!(img_after.state, FileImageState::Active);
     }
 }

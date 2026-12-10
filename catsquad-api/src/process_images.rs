@@ -1,7 +1,7 @@
 use anyhow::anyhow;
 use catsquad_db::Db;
 use catsquad_log::prelude::*;
-use catsquad_shared::{FileImageState, Hash, Uuid, i64_to_str};
+use catsquad_shared::{FileImageState, Hash, SessionTokenKind, Uuid, i64_to_str};
 use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
@@ -260,7 +260,7 @@ pub async fn proccess_images_all(
             continue;
         };
 
-        db.file_image_update_state(time, image.hash, next_image_state)
+        db.file_image_update_state(SessionTokenKind::Root, time, image.hash, next_image_state)
             .await?;
     }
     Ok(())

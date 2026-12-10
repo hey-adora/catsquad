@@ -1,6 +1,6 @@
 use catsquad_db::Db;
 use catsquad_log::prelude::*;
-use catsquad_shared::FileImageState;
+use catsquad_shared::{FileImageState, SessionTokenKind};
 use std::{path::Path, thread::sleep_ms, time::Duration};
 
 pub async fn scan_images_all(
@@ -22,8 +22,13 @@ pub async fn scan_images_all(
 
         // db.file_image_update_state(time, image.hash, next_image_state)
         //     .await?;
-        db.file_image_update_state(time, image.hash, FileImageState::ErrorNSFW)
-            .await?;
+        db.file_image_update_state(
+            SessionTokenKind::Root,
+            time,
+            image.hash,
+            FileImageState::ErrorNSFW,
+        )
+        .await?;
     }
     Ok(())
 }

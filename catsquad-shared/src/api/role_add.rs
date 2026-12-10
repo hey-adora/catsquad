@@ -23,8 +23,9 @@ pub const ROLE_VALUE_PERMISSION_SEE_ADMIN_CONTROLS: &'static str = "permission_s
 pub const ROLE_VALUE_PERMISSION_IMAGE_SEARCH: &'static str = "permission_image_search";
 pub const ROLE_VALUE_PERMISSION_IMAGE_DIRECT_ACCESS: &'static str =
     "permission_image_direct_access";
+pub const ROLE_VALUE_PERMISSION_IMAGE_UPDATE_STATE: &'static str = "permission_image_update_state";
 
-pub const ROLES_ALL: [RoleValue; 12] = [
+pub const ROLES_ALL: [RoleValue; 13] = [
     RoleValue::PermissionRoleAdd,
     RoleValue::PermissionRoleRemove,
     RoleValue::PermissionRoleOrd,
@@ -37,6 +38,7 @@ pub const ROLES_ALL: [RoleValue; 12] = [
     RoleValue::PermissionUserUserUpdateState,
     RoleValue::PermissionImageSearch,
     RoleValue::PermissionImageDirectAccess,
+    RoleValue::PermissionImageUpdateState,
 ];
 
 pub fn link_relative_role_add(role_name: impl Display) -> String {
@@ -66,6 +68,7 @@ pub enum RoleValue {
     PermissionUserUserUpdateState,
     PermissionImageSearch,
     PermissionImageDirectAccess,
+    PermissionImageUpdateState,
 }
 
 impl RoleValue {
@@ -83,6 +86,7 @@ impl RoleValue {
             Self::PermissionSeeAdminControls => ROLE_VALUE_PERMISSION_SEE_ADMIN_CONTROLS,
             Self::PermissionImageSearch => ROLE_VALUE_PERMISSION_IMAGE_SEARCH,
             Self::PermissionImageDirectAccess => ROLE_VALUE_PERMISSION_IMAGE_DIRECT_ACCESS,
+            Self::PermissionImageUpdateState => ROLE_VALUE_PERMISSION_IMAGE_UPDATE_STATE,
         }
     }
 }
@@ -104,6 +108,7 @@ impl TryFrom<&str> for RoleValue {
             ROLE_VALUE_PERMISSION_SEE_ADMIN_CONTROLS => Self::PermissionSeeAdminControls,
             ROLE_VALUE_PERMISSION_IMAGE_SEARCH => Self::PermissionImageSearch,
             ROLE_VALUE_PERMISSION_IMAGE_DIRECT_ACCESS => Self::PermissionImageDirectAccess,
+            ROLE_VALUE_PERMISSION_IMAGE_UPDATE_STATE => Self::PermissionImageUpdateState,
             _ => return Err(anyhow!("invalid value \"{value}\"")),
         };
 

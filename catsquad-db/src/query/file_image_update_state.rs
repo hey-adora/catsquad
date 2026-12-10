@@ -1,75 +1,113 @@
-use crate::{Db, XTimestamp};
+use crate::{Db, DbUserGetBySessionAndRolesErr, DbUserGetBySessionAndRolesSimpleErr, XTimestamp};
 use catsquad_log::prelude::*;
-use catsquad_shared::FileImageState;
+use catsquad_shared::{FileImageState, RoleValue, SessionTokenKind};
 
 #[derive(Debug, thiserror::Error)]
-pub enum DbPostUpdateStateErr {
+pub enum DbFileImageUpdateStateErr {
     #[error("not found")]
     NotFound,
 
     #[error("DB error {0}")]
     Db(#[from] sqlx::Error),
 
+    #[error("unauthorized")]
+    Unauthorized(String),
+
     #[error("internal error {0}")]
     InternalError(String),
+}
+
+fn from_user_get_by_session_and_roles_err(
+    value: DbUserGetBySessionAndRolesErr,
+) -> DbFileImageUpdateStateErr {
+    match DbUserGetBySessionAndRolesSimpleErr::from(value) {
+        DbUserGetBySessionAndRolesSimpleErr::Unauthorized(err) => {
+            DbFileImageUpdateStateErr::Unauthorized(err)
+        }
+        DbUserGetBySessionAndRolesSimpleErr::Db(err) => DbFileImageUpdateStateErr::Db(err),
+    }
 }
 
 impl Db {
     pub async fn file_image_update_state(
         &self,
+        auth_session_token: SessionTokenKind,
         time: u64,
         file_hash: i64,
         new_state: FileImageState,
-    ) -> Result<(), DbPostUpdateStateErr> {
+    ) -> Result<(), DbFileImageUpdateStateErr> {
         let pool = &self.db;
+        let mut tx = pool
+            .begin()
+            .await
+            .inspect_err(|err| error!("role_add {err}"))?;
 
-        let query = "UPDATE files_images SET
+        // check auth
+        let _user = self
+            .auth_required(
+                &mut *tx,
+                auth_session_token,
+                &[RoleValue::PermissionImageUpdateState],
+            )
+            .await
+            .map_err(from_user_get_by_session_and_roles_err)?;
+
+        // update files_images
+        {
+            let query = "UPDATE files_images SET
                             image_state = $3,
                             image_modified_at = $1
                             WHERE image_hash = $2";
 
-        let result = sqlx::query(query)
-            .bind(XTimestamp(time as i64))
-            .bind(file_hash)
-            .bind(new_state.as_str())
-            .execute(pool)
-            .await;
+            let result = sqlx::query(query)
+                .bind(XTimestamp(time as i64))
+                .bind(file_hash)
+                .bind(new_state.as_str())
+                .execute(&mut *tx)
+                .await;
 
-        debug!("file_image_update_state query: {query}\nresult: {result:#?}");
+            debug!("file_image_update_state query: {query}\nresult: {result:#?}");
 
-        let result = match result {
-            Ok(v) => v,
-            Err(sqlx::Error::RowNotFound) => {
-                return Err(DbPostUpdateStateErr::NotFound);
+            let result = match result {
+                Ok(v) => v,
+                Err(err) => {
+                    error!("unexpected db error {err}");
+                    return Err(DbFileImageUpdateStateErr::Db(err));
+                }
+            };
+
+            let affected = result.rows_affected();
+            match affected {
+                0 => return Err(DbFileImageUpdateStateErr::NotFound),
+                1 => (),
+                _ => {
+                    let error = format!(
+                        "something is wrong, updated wrong number of rows, expected 1, got {}, query {}, params {} {}",
+                        affected, query, file_hash, time
+                    );
+                    error!("{error}");
+                    return Err(DbFileImageUpdateStateErr::InternalError(error));
+                }
             }
-            Err(err) => {
-                error!("unexpected db error {err}");
-                return Err(DbPostUpdateStateErr::Db(err));
-            }
-        };
-
-        let affected = result.rows_affected();
-        if affected != 1 {
-            let error = format!(
-                "something is wrong, updated wrong number of rows, expected 1, got {}, query {}, params {} {}",
-                affected, query, file_hash, time
-            );
-            error!("{error}");
-            return Err(DbPostUpdateStateErr::InternalError(error));
         }
+
+        tx.commit()
+            .await
+            .inspect_err(|err| error!("role_add {err}"))?;
+
         Ok(())
     }
 }
 
 #[cfg(test)]
 #[tokio::test]
-async fn test_post_update_state() {
+async fn test_file_image_update_state() {
     use crate::{DbPostGet, DbUser, user_add_for_testing};
     use catsquad_shared::FileImageState;
 
     init_log();
 
-    let db = Db::test_db(0, "test_post_update_state").await;
+    let db = Db::test_db(0, "test_file_image_update_state").await;
 
     let user = user_add_for_testing(&db, 0, "hey", "pss", "hey@heyadora.com", 10, 10).await;
     let user2 = user_add_for_testing(&db, 0, "hey2", "pss", "hey2@heyadora.com", 10, 10).await;
@@ -131,7 +169,7 @@ async fn test_post_update_state() {
         assert_eq!(images[1].state, FileImageState::default());
         assert_eq!(images[1].used_count, 1);
 
-        db.file_image_update_state(6, 10, FileImageState::Active)
+        db.file_image_update_state(SessionTokenKind::Root, 6, 10, FileImageState::Active)
             .await
             .unwrap();
 

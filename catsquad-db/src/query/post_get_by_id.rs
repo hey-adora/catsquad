@@ -522,7 +522,7 @@ async fn test_post_get_by_id() {
         assert_eq!(post1.user_pfp_hash, 666);
         assert_eq!(post1.user_pfp_state, FileImageState::default());
 
-        db.file_image_update_state(0, 666, FileImageState::Active)
+        db.file_image_update_state(SessionTokenKind::Root, 0, 666, FileImageState::Active)
             .await
             .unwrap();
 

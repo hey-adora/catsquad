@@ -43,7 +43,7 @@ pub fn UsersTable(spawner: Spawner, users_state: UsersState<XMLSender>) -> impl 
                           <thead>
                               <tr>
                                 <th>
-                                    <input on:change=on_check_all_fn type="checkbox" id="user_table_checkbox" name="user_table_checkbox" checked=users_state.check_all />
+                                    <input  type="checkbox" id="user_table_checkbox" name="user_table_checkbox" on:change=on_check_all_fn checked=users_state.check_all />
                                 </th>
                                 <th>"ip"</th>
                                 <th>"username"</th>

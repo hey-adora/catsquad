@@ -434,7 +434,7 @@ async fn test_user_get_builder() {
         assert_eq!(user.pfp_image_hash, 666);
         assert_eq!(user.pfp_image_state, FileImageState::default());
 
-        db.file_image_update_state(0, 666, FileImageState::Active)
+        db.file_image_update_state(SessionTokenKind::Root, 0, 666, FileImageState::Active)
             .await
             .unwrap();
 

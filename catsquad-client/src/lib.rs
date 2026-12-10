@@ -1,6 +1,6 @@
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    self as cs, FileImage, Order, PostSearchParams, PostState, TimeRange, ToForm,
+    self as cs, FileImage, FileImageState, Order, PostSearchParams, PostState, TimeRange, ToForm,
     UserPaginationRes, UserSearchParams, UserState, Uuid, link_relative_invite_get_by_key,
     link_relative_post_get_by_key, link_relative_post_remove, link_relative_post_search,
     uuid_to_str,
@@ -520,6 +520,24 @@ where
             path: link.into(),
             method: Method::Patch,
             body: Body::Form(req),
+            ..Default::default()
+        };
+        let sender = self.sender.clone();
+        Builder::new(sender, params)
+    }
+
+    pub fn patch_empty<TResult, TError>(
+        &self,
+        link: impl Into<String>,
+    ) -> Builder<TSender, TResult, TError>
+    where
+        TResult: for<'a> serde::Deserialize<'a> + Debug,
+        TError: for<'a> serde::Deserialize<'a> + Debug + Default,
+    {
+        let params = SenderParams {
+            path: link.into(),
+            method: Method::Patch,
+            body: Body::None,
             ..Default::default()
         };
         let sender = self.sender.clone();
@@ -1092,6 +1110,14 @@ where
         file_hash: i64,
     ) -> Builder<TSender, Vec<u8>, cs::FileImageBytesGetByHashErr> {
         self.get(cs::link_relative_file_image_bytes_get_by_hash(file_hash))
+    }
+
+    pub fn file_image_update_state(
+        &self,
+        file_hash: i64,
+        state: FileImageState,
+    ) -> Builder<TSender, (), cs::FileImageUpdateStateErr> {
+        self.patch_empty(cs::link_relative_file_image_update_state(file_hash, state))
     }
 
     pub fn file_thumbnail_bytes_get_by_hash(

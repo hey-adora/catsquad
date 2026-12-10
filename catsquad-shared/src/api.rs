@@ -17,6 +17,7 @@ pub mod email_change_update_new_confirm;
 pub mod file_image;
 pub mod file_image_bytes_get_by_hash;
 pub mod file_image_search;
+pub mod file_image_update_state;
 pub mod file_thumbnail_get_by_hash;
 pub mod follow_add;
 pub mod follow_remove;

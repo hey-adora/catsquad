@@ -300,6 +300,7 @@ async fn test_comment_add() {
 
     use crate::user_add_for_testing;
     use catsquad_shared::FileImageState;
+    use catsquad_shared::SessionTokenKind;
 
     init_log();
     let db = Db::test_db(0, "test_comment_add").await;
@@ -350,7 +351,7 @@ async fn test_comment_add() {
             .await
             .unwrap();
 
-        db.file_image_update_state(0, 666, FileImageState::Active)
+        db.file_image_update_state(SessionTokenKind::Root, 0, 666, FileImageState::Active)
             .await
             .unwrap();
 

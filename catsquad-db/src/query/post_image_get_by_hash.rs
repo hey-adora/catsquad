@@ -256,9 +256,14 @@ async fn test_post_image_get_by_hash() {
         assert!(success_fn(result4));
     }
 
-    db.file_image_update_state(0, image.hash, FileImageState::ErrorNSFW)
-        .await
-        .unwrap();
+    db.file_image_update_state(
+        SessionTokenKind::Root,
+        0,
+        image.hash,
+        FileImageState::ErrorNSFW,
+    )
+    .await
+    .unwrap();
 
     // assert - post active - user active - image error
     {
@@ -270,9 +275,14 @@ async fn test_post_image_get_by_hash() {
         assert!(success_fn(result4));
     }
 
-    db.file_image_update_state(0, image.hash, FileImageState::Process)
-        .await
-        .unwrap();
+    db.file_image_update_state(
+        SessionTokenKind::Root,
+        0,
+        image.hash,
+        FileImageState::Process,
+    )
+    .await
+    .unwrap();
 
     db.post_update_state(0, user1.username.clone(), post1.id, PostState::Hidden)
         .await

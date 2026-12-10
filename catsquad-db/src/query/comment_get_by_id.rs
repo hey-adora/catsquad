@@ -62,7 +62,7 @@ impl Db {
 #[tokio::test]
 async fn test_comment_get_by_id() {
     use crate::user_add_for_testing;
-    use catsquad_shared::{FileImageState, PostState};
+    use catsquad_shared::{FileImageState, PostState, SessionTokenKind};
 
     init_log();
     let db = Db::test_db(0, "test_comment_get_by_id").await;
@@ -107,7 +107,7 @@ async fn test_comment_get_by_id() {
     assert_eq!(result.user_pfp_hash, 666);
     assert_eq!(result.user_pfp_state, FileImageState::default());
 
-    db.file_image_update_state(0, 666, FileImageState::Active)
+    db.file_image_update_state(SessionTokenKind::Root, 0, 666, FileImageState::Active)
         .await
         .unwrap();
 
