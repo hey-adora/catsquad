@@ -249,7 +249,8 @@ pub async fn proccess_images_all(
                 "missing image \n{:?}\n{:?}\n{:#?}",
                 input_path, output_path, image
             );
-            db.file_image_remove(time, image.hash).await?;
+            db.file_image_remove(SessionTokenKind::Root, time, image.hash)
+                .await?;
             continue;
         }
 

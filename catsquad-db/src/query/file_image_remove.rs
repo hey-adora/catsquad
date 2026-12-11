@@ -1,12 +1,15 @@
-use crate::{Db, XTimestamp};
+use crate::{Db, DbUserGetBySessionAndRolesErr, DbUserGetBySessionAndRolesSimpleErr, XTimestamp};
 use catsquad_log::prelude::*;
-use catsquad_shared::i64_to_str;
+use catsquad_shared::{RoleValue, SessionTokenKind, i64_to_str};
 use sqlx::PgConnection;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbFileImageRemoveErr {
     #[error("file already exists")]
     FileNotFound,
+
+    #[error("unauthorized")]
+    Unauthorized(String),
 
     #[error("DB error {0}")]
     Db(#[from] sqlx::Error),
@@ -15,13 +18,35 @@ pub enum DbFileImageRemoveErr {
     InternalError(String),
 }
 
+fn from_user_get_by_session_and_roles_err(
+    value: DbUserGetBySessionAndRolesErr,
+) -> DbFileImageRemoveErr {
+    match DbUserGetBySessionAndRolesSimpleErr::from(value) {
+        DbUserGetBySessionAndRolesSimpleErr::Unauthorized(err) => {
+            DbFileImageRemoveErr::Unauthorized(err)
+        }
+        DbUserGetBySessionAndRolesSimpleErr::Db(err) => DbFileImageRemoveErr::Db(err),
+    }
+}
+
 impl Db {
     pub async fn file_image_remove(
         &self,
+        auth_session_token: SessionTokenKind,
         time: u64,
         file_hash: i64,
     ) -> Result<(), DbFileImageRemoveErr> {
         let mut tx = self.db.begin().await?;
+
+        // check auth
+        let _user = self
+            .auth_required(
+                &mut *tx,
+                auth_session_token,
+                &[RoleValue::PermissionImageRemove],
+            )
+            .await
+            .map_err(from_user_get_by_session_and_roles_err)?;
 
         // delete image
         let (image_size_bytes, image_used_count) = {
@@ -255,7 +280,9 @@ async fn test_file_image_remove() {
 
     // remove
     {
-        db.file_image_remove(0, 12).await.unwrap();
+        db.file_image_remove(SessionTokenKind::Root, 0, 12)
+            .await
+            .unwrap();
 
         let post1 = db.post_get_by_id(user_token, post1.id).await.unwrap();
 

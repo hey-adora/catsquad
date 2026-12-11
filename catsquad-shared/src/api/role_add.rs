@@ -24,8 +24,9 @@ pub const ROLE_VALUE_PERMISSION_IMAGE_SEARCH: &'static str = "permission_image_s
 pub const ROLE_VALUE_PERMISSION_IMAGE_DIRECT_ACCESS: &'static str =
     "permission_image_direct_access";
 pub const ROLE_VALUE_PERMISSION_IMAGE_UPDATE_STATE: &'static str = "permission_image_update_state";
+pub const ROLE_VALUE_PERMISSION_IMAGE_REMOVE: &'static str = "permission_image_remove";
 
-pub const ROLES_ALL: [RoleValue; 13] = [
+pub const ROLES_ALL: [RoleValue; 14] = [
     RoleValue::PermissionRoleAdd,
     RoleValue::PermissionRoleRemove,
     RoleValue::PermissionRoleOrd,
@@ -39,6 +40,7 @@ pub const ROLES_ALL: [RoleValue; 13] = [
     RoleValue::PermissionImageSearch,
     RoleValue::PermissionImageDirectAccess,
     RoleValue::PermissionImageUpdateState,
+    RoleValue::PermissionImageRemove,
 ];
 
 pub fn link_relative_role_add(role_name: impl Display) -> String {
@@ -69,6 +71,7 @@ pub enum RoleValue {
     PermissionImageSearch,
     PermissionImageDirectAccess,
     PermissionImageUpdateState,
+    PermissionImageRemove,
 }
 
 impl RoleValue {
@@ -87,6 +90,7 @@ impl RoleValue {
             Self::PermissionImageSearch => ROLE_VALUE_PERMISSION_IMAGE_SEARCH,
             Self::PermissionImageDirectAccess => ROLE_VALUE_PERMISSION_IMAGE_DIRECT_ACCESS,
             Self::PermissionImageUpdateState => ROLE_VALUE_PERMISSION_IMAGE_UPDATE_STATE,
+            Self::PermissionImageRemove => ROLE_VALUE_PERMISSION_IMAGE_REMOVE,
         }
     }
 }
@@ -109,6 +113,7 @@ impl TryFrom<&str> for RoleValue {
             ROLE_VALUE_PERMISSION_IMAGE_SEARCH => Self::PermissionImageSearch,
             ROLE_VALUE_PERMISSION_IMAGE_DIRECT_ACCESS => Self::PermissionImageDirectAccess,
             ROLE_VALUE_PERMISSION_IMAGE_UPDATE_STATE => Self::PermissionImageUpdateState,
+            ROLE_VALUE_PERMISSION_IMAGE_REMOVE => Self::PermissionImageRemove,
             _ => return Err(anyhow!("invalid value \"{value}\"")),
         };
 

@@ -43,6 +43,12 @@ pub const FILE_IMAGE_STATE_HIDDEN: [FileImageState; 3] = [
     FileImageState::Scanning,
     FileImageState::ErrorNSFW,
 ];
+pub const FILE_IMAGE_STATE_ALL: [FileImageState; 4] = [
+    FileImageState::Process,
+    FileImageState::Scanning,
+    FileImageState::Active,
+    FileImageState::ErrorNSFW,
+];
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum FileImageState {

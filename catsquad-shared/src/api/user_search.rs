@@ -75,6 +75,7 @@ impl Default for UserSearchParams {
     }
 }
 
+// TODO wheres bad request error
 #[derive(
     Default, Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, thiserror::Error,
 )]

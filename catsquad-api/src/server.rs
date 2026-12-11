@@ -319,6 +319,7 @@ pub async fn app(state: AppState) -> Router {
             cs::LINK_API_FILE_IMAGE_UPDATE_STATE,
             patch(api::file_image_update_state),
         )
+        .route(cs::LINK_API_IMAGE_REMOVE, delete(api::file_image_remove))
         .route(
             cs::LINK_API_FILE_IMAGE_BYTES_GET_BY_HASH,
             get(api::file_image_bytes_get_by_hash),

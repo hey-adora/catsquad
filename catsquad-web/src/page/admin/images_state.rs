@@ -77,7 +77,7 @@ where
         }
     }
 
-    pub async fn init(&self) {
+    pub async fn get_rows(&self) {
         let client = self.client.get_value();
 
         self.err_general.update(|v| v.clear());
@@ -124,18 +124,64 @@ where
             img.state = state;
         });
 
+        Ok(())
+    }
+
+    pub async fn remove_req(&self, image_hash: i64) -> anyhow::Result<()> {
+        let client = self.client.get_value();
+
+        let result = client
+            .file_image_remove(image_hash)
+            .send()
+            .await
+            .into_json()
+            .await;
+
+        match result {
+            Ok(_) => (),
+            Err(err) => {
+                error!("{err}");
+                return Err(anyhow!("{err}"));
+            }
+        }
+
+        self.images.update(|imgs| {
+            let Some(pos) = imgs.iter().position(|img| img.hash == image_hash) else {
+                warn!("weird, missing img {image_hash} from the list",);
+                return;
+            };
+            imgs.remove(pos);
+        });
+
         self.checked_images.update(|hashes| {
             let Some(pos) = hashes.iter().position(|hash| *hash == image_hash) else {
-                warn!(
-                    "weird, missing img {image_hash} from the list, failed to set state {}",
-                    state.as_str()
-                );
+                warn!("weird, missing img {image_hash} from the list",);
                 return;
             };
             hashes.remove(pos);
         });
 
         Ok(())
+    }
+
+    pub async fn remove_selected(&self) {
+        let hashes = self.get_checked_images_untrcked();
+        let mut errors = String::new();
+
+        self.err_general.update(|err| err.clear());
+
+        for hash in hashes {
+            let result = self.remove_req(hash).await;
+            let err = match result {
+                Ok(_) => continue,
+                Err(err) => err,
+            };
+            errors.push_str(err.to_string().as_str());
+        }
+
+        if !errors.is_empty() {
+            self.err_general.set(errors);
+        }
     }
 
     pub async fn update_selected_state(&self, state: FileImageState) {
@@ -163,6 +209,7 @@ where
 #[tokio::test]
 async fn test_images_search() {
     use catsquad_api::TestServer;
+    use catsquad_shared::SessionTokenKind;
 
     init_log();
 
@@ -201,7 +248,7 @@ async fn test_images_search() {
 
     // assert init success
     {
-        roles_state.init().await;
+        roles_state.get_rows().await;
         let imgs = roles_state.images.get_untracked();
         assert_eq!(imgs[0].hash, img0.hash);
     }
@@ -230,8 +277,6 @@ async fn test_images_search() {
 
     // assert update state - one check
     {
-        use catsquad_shared::SessionTokenKind;
-
         roles_state.add_checked(img0.hash);
 
         let checked_before = roles_state.checked_images.get_untracked();
@@ -250,8 +295,23 @@ async fn test_images_search() {
             .unwrap();
 
         assert_eq!(checked_before, vec![img0.hash]);
-        assert_eq!(checked_after, vec![] as Vec<i64>);
+        assert_eq!(checked_after, vec![img0.hash]);
         assert_eq!(imgs_after[0].state, FileImageState::Active);
         assert_eq!(img_after.state, FileImageState::Active);
+    }
+
+    // assert remove
+    {
+        roles_state.remove_selected().await;
+
+        let imgs_after = roles_state.images.get_untracked();
+        let img_after = server
+            .state
+            .db
+            .file_image_get_by_hash(SessionTokenKind::Root, img0.hash)
+            .await;
+
+        assert_eq!(imgs_after.len(), 0);
+        assert!(matches!(img_after, Err(_)));
     }
 }

@@ -3,11 +3,12 @@ use crate::{Btn, Errs, hook::Spawner};
 use catsquad_client::XMLSender;
 use catsquad_log::prelude::*;
 use catsquad_shared::{
-    FileImageSearch, FileImageState, i64_to_str, link_relative_file_thumbnail_bytes_get_by_hash,
+    FILE_IMAGE_STATE_ALL, FileImageSearch, FileImageState, i64_to_str,
+    link_relative_file_thumbnail_bytes_get_by_hash,
 };
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::HtmlInputElement;
+use web_sys::{HtmlInputElement, HtmlSelectElement};
 
 #[component]
 pub fn ImagesTable(spawner: Spawner, images_state: ImagesState<XMLSender>) -> impl IntoView {
@@ -16,12 +17,40 @@ pub fn ImagesTable(spawner: Spawner, images_state: ImagesState<XMLSender>) -> im
     // node_ref=input_role_name
     // on:change=on_check_all_fn
     // checked=roles_state.check_all
+    let input_image_state = NodeRef::new();
+
+    let change_image_state_fn = move |_| {
+        let Some(state_elm): Option<HtmlSelectElement> = input_image_state.get_untracked() else {
+            return;
+        };
+        let state = state_elm.value();
+        let Ok(state) = FileImageState::try_from(state.as_str()) else {
+            return;
+        };
+        spawner.spawn(async move {
+            images_state.update_selected_state(state).await;
+            state_elm.set_selected_index(0);
+        });
+    };
+
+    let on_delete_fn = move |_| {
+        spawner.spawn(async move {
+            images_state.remove_selected().await;
+        })
+    };
+
+    let on_search_fn = move |_| {
+        spawner.spawn(async move {
+            images_state.get_rows().await;
+        })
+    };
+
     let when_is_loading = move || false;
     let when_is_not_loading = move || !when_is_loading();
 
     Effect::new(move || {
         spawner.spawn(async move {
-            images_state.init().await;
+            images_state.get_rows().await;
         });
     });
 
@@ -38,12 +67,16 @@ pub fn ImagesTable(spawner: Spawner, images_state: ImagesState<XMLSender>) -> im
         images_state.check_all.update(|v| *v = !*v);
     };
 
-    let on_activate_fn = move |_| {
-        spawner.spawn(async move {
-            images_state
-                .update_selected_state(FileImageState::Active)
-                .await;
-        })
+    let states = move || {
+        FILE_IMAGE_STATE_ALL
+            .into_iter()
+            .map(|state| {
+                let state_str = state.as_str();
+                view! {
+                    <option value=state_str>{state_str}</option>
+                }
+            })
+            .collect_view()
     };
 
     view! {
@@ -59,31 +92,30 @@ pub fn ImagesTable(spawner: Spawner, images_state: ImagesState<XMLSender>) -> im
                     class="bg-base02 rounded-md px-2 h-[2rem] "
                     />
 
-                <Btn primary=true >
+                <Btn
+                    primary=true
+                    on_click=on_search_fn
+                    >
                     "Search"
                 </Btn>
             </div>
 
 
-            <div class="flex justify-start">
+            <div class="flex justify-start gap-4">
                 <Btn
                     primary=true
                     modal_enable=true
                     modal_title="delete image"
                     modal_text="delete image?"
+                    on_click=on_delete_fn
                     >
                     "delete"
                 </Btn>
 
-                <Btn
-                    primary=true
-                    modal_enable=true
-                    modal_title="activate_image"
-                    modal_text="activate image?"
-                    on_click=on_activate_fn
-                    >
-                    "activate"
-                </Btn>
+                <select node_ref=input_image_state on:change=change_image_state_fn class="bg-base02 rounded-md px-2 h-[2rem]" name="input_image_state" id="input_image_state">
+                    <option >"change state"</option>
+                    {states}
+                </select>
 
             </div>
 

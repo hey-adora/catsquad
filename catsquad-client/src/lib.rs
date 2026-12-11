@@ -1120,6 +1120,13 @@ where
         self.patch_empty(cs::link_relative_file_image_update_state(file_hash, state))
     }
 
+    pub fn file_image_remove(
+        &self,
+        file_hash: i64,
+    ) -> Builder<TSender, (), cs::FileImageRemoveErr> {
+        self.delete_empty(cs::link_relative_file_image_remove(file_hash))
+    }
+
     pub fn file_thumbnail_bytes_get_by_hash(
         &self,
         file_hash: i64,

@@ -30,6 +30,7 @@ impl Db {
         match result {
             Ok(crate::DbUserSearchBuilder::PageCount(pages)) => Ok(pages),
             Ok(crate::DbUserSearchBuilder::Users(_)) => {
+                // TODO maybe return internal server error instead
                 unreachable!("invalid quary, should only return pages")
             }
             Err(err) => Err(err),
