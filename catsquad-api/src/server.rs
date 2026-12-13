@@ -38,18 +38,25 @@ pub async fn server() {
         async move {
             let mut interval = tokio::time::interval(Duration::from_secs(1));
 
+            let mut interval_delay = async move || {
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                interval.tick().await;
+            };
+
             loop {
                 // TODO make this queue maybe
                 // trace!("proccess thread waiting...");
+
                 tokio::select! {
                     _ = tokio::signal::ctrl_c() => {
                         break;
                     },
-                    _ = interval.tick() => {},
+                    _ = interval_delay() => {},
                 };
 
                 let time = app_state.get_time_micro();
 
+                info!("one");
                 // proccess images
                 {
                     let result = proccess_images_all(
@@ -63,6 +70,7 @@ pub async fn server() {
                         error!("{err}");
                     }
                 }
+                info!("two");
 
                 // scan images
                 {
@@ -71,6 +79,7 @@ pub async fn server() {
                         error!("{err}");
                     }
                 }
+                info!("three");
             }
         }
     });
@@ -315,6 +324,10 @@ pub async fn app(state: AppState) -> Router {
         .route(cs::LINK_API_USER_UPDATE_STATE, post(api::user_update_state))
         .route(cs::LINK_API_COMMENT_SEARCH, get(api::comment_search))
         .route(cs::LINK_API_IMAGE_SEARCH, get(api::file_image_search))
+        .route(
+            cs::LINK_API_IMAGE_SEARCH_PAGINATION,
+            get(api::file_image_search_pagination),
+        )
         .route(
             cs::LINK_API_FILE_IMAGE_UPDATE_STATE,
             patch(api::file_image_update_state),

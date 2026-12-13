@@ -1,17 +1,15 @@
 use crate::{Db, DbFileImageSearchBuilderErr};
 use catsquad_log::prelude::*;
-use catsquad_shared::{FileImageState, SessionTokenKind};
+use catsquad_shared::{FileImageState, Order, SessionTokenKind};
 
 impl Db {
     pub async fn image_search_pagination(
         &self,
         auth_session_token: SessionTokenKind,
-        offset: usize,
-        limit: usize,
         state: Option<FileImageState>,
     ) -> Result<u32, DbFileImageSearchBuilderErr> {
         let result = self
-            .file_image_search_builder(auth_session_token, true, offset, limit, state)
+            .file_image_search_builder(auth_session_token, true, 0, 0, state, Order::ThreeTwoOne)
             .await;
 
         match result {

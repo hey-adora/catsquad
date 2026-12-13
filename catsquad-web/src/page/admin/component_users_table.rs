@@ -18,7 +18,7 @@ pub fn UsersTable(spawner: Spawner, users_state: UsersState<XMLSender>) -> impl 
 
     let when_is_loading = move || spawner.is_busy.get();
     let when_is_not_loading = move || !when_is_loading();
-    let view_user_count = move || users_state.users.with(|v| v.len());
+    let view_user_count = move || users_state.page_total_rows.get();
 
     view! {
         <div class="flex flex-col gap-2 ">

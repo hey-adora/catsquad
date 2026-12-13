@@ -1,6 +1,6 @@
 use crate::{Db, DbUserGetBySessionAndRolesErr, DbUserGetBySessionAndRolesSimpleErr, join_str};
 use catsquad_log::prelude::*;
-use catsquad_shared::{FileImageState, RoleValue, SessionTokenKind};
+use catsquad_shared::{FileImageState, Order, RoleValue, SessionTokenKind};
 use sqlx::AssertSqlSafe;
 
 #[derive(Debug, thiserror::Error)]
@@ -49,7 +49,7 @@ impl DbImageSearchBuilder {
         }
     }
 
-    pub fn get_pagination(self) -> Option<u32> {
+    pub fn get_pagination_total_rows(self) -> Option<u32> {
         match self {
             Self::Images(_) => None,
             Self::Pagination(v) => Some(v),
@@ -65,6 +65,7 @@ impl Db {
         offset: usize,
         limit: usize,
         state: Option<FileImageState>,
+        order: Order,
     ) -> Result<DbImageSearchBuilder, DbFileImageSearchBuilderErr> {
         // let mut tx = self.db.begin().await?;
         let pool = &self.db;
@@ -126,7 +127,11 @@ impl Db {
             let q_order = if pagination {
                 String::new()
             } else {
-                String::from("ORDER BY image_created_at DESC")
+                let order = match order {
+                    Order::OneTwoThree => "ASC",
+                    Order::ThreeTwoOne => "DESC",
+                };
+                format!("ORDER BY image_created_at {order}")
             };
 
             // pagination must return max possible count, so limit doesnt apply
@@ -256,7 +261,14 @@ async fn test_file_image_search() {
     // assert error
     {
         let result = db
-            .file_image_search_builder(SessionTokenKind::None, false, 0, 10, None)
+            .file_image_search_builder(
+                SessionTokenKind::None,
+                false,
+                0,
+                10,
+                None,
+                Order::ThreeTwoOne,
+            )
             .await;
         assert!(matches!(
             result,
@@ -264,7 +276,7 @@ async fn test_file_image_search() {
         ));
 
         let result = db
-            .file_image_search_builder(token, false, 0, 10, None)
+            .file_image_search_builder(token, false, 0, 10, None, Order::ThreeTwoOne)
             .await;
         assert!(matches!(
             result,
@@ -285,7 +297,7 @@ async fn test_file_image_search() {
         .unwrap();
 
         let images = db
-            .file_image_search_builder(token, false, 0, 10, None)
+            .file_image_search_builder(token, false, 0, 10, None, Order::ThreeTwoOne)
             .await
             .unwrap()
             .get_images()
@@ -293,7 +305,14 @@ async fn test_file_image_search() {
         assert_eq!(images.len(), 3);
 
         let images = db
-            .file_image_search_builder(SessionTokenKind::Root, false, 0, 10, None)
+            .file_image_search_builder(
+                SessionTokenKind::Root,
+                false,
+                0,
+                10,
+                None,
+                Order::ThreeTwoOne,
+            )
             .await
             .unwrap()
             .get_images()
@@ -301,30 +320,93 @@ async fn test_file_image_search() {
         assert_eq!(images.len(), 3);
     }
 
-    // assert sucess pagination
+    // assert order
     {
-        let pagination = db
-            .file_image_search_builder(SessionTokenKind::Root, true, 0, 10, None)
+        let images = db
+            .file_image_search_builder(
+                SessionTokenKind::Root,
+                false,
+                0,
+                10,
+                None,
+                Order::ThreeTwoOne,
+            )
             .await
             .unwrap()
-            .get_pagination()
+            .get_images()
             .unwrap();
-        assert_eq!(pagination, 3);
+        assert_eq!(images[0].hash, 668);
+        assert_eq!(images[2].hash, 666);
 
-        let pagination = db
+        let images = db
+            .file_image_search_builder(
+                SessionTokenKind::Root,
+                false,
+                0,
+                10,
+                None,
+                Order::OneTwoThree,
+            )
+            .await
+            .unwrap()
+            .get_images()
+            .unwrap();
+
+        assert_eq!(images[0].hash, 666);
+        assert_eq!(images[2].hash, 668);
+    }
+
+    // assert sucess total rows
+    {
+        let total_rows = db
+            .file_image_search_builder(
+                SessionTokenKind::Root,
+                true,
+                0,
+                10,
+                None,
+                Order::ThreeTwoOne,
+            )
+            .await
+            .unwrap()
+            .get_pagination_total_rows()
+            .unwrap();
+
+        assert_eq!(total_rows, 3);
+
+        let total_rows = db
             .file_image_search_builder(
                 SessionTokenKind::Root,
                 true,
                 0,
                 10,
                 Some(FileImageState::Active),
+                Order::ThreeTwoOne,
             )
             .await
             .unwrap()
-            .get_pagination()
+            .get_pagination_total_rows()
             .unwrap();
-        assert_eq!(pagination, 1);
+        assert_eq!(total_rows, 1);
     }
 
-    // TODO finish the test
+    // assert offset/limit
+    {
+        let images = db
+            .file_image_search_builder(
+                SessionTokenKind::Root,
+                false,
+                1,
+                1,
+                None,
+                Order::ThreeTwoOne,
+            )
+            .await
+            .unwrap()
+            .get_images()
+            .unwrap();
+
+        assert_eq!(images.len(), 1);
+        assert_eq!(images[0].hash, 667);
+    }
 }

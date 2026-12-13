@@ -64,11 +64,25 @@ where
         }
     }
 
+    pub fn is_pfp_processing(&self) -> bool {
+        let hash = self.pfp_hash.get_untracked();
+        let state = self.pfp_state.get_untracked();
+        let is_processing = state.is_processing();
+        is_processing && hash != 0
+    }
+
+    pub fn is_pfp_ok(&self) -> bool {
+        let hash = self.pfp_hash.get_untracked();
+        let state = self.pfp_state.get_untracked();
+        let is_ok = state.is_ok();
+        is_ok && hash != 0
+    }
+
     pub fn is_pfp_active(&self) -> bool {
         let hash = self.pfp_hash.get_untracked();
         let state = self.pfp_state.get_untracked();
         let is_active = state.is_active();
-        is_active || hash == 0
+        is_active && hash != 0
     }
 
     pub async fn update_pfp_state(&self) {

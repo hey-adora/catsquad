@@ -49,6 +49,7 @@ impl ScrollCorrection {
         let fn_update = |v: &mut Option<ScrollState>| {
             if let Some(v) = v {
                 let Some(new_elm) = document().get_element_by_id(&v.id) else {
+                    trace!("scroll correction update anchor '{}' not found", v.id);
                     return;
                 };
                 let rect = new_elm.get_bounding_client_rect();
@@ -132,6 +133,11 @@ impl ScrollCorrection {
                 .first_element_child()
                 .map(|v| {
                     let id = v.id();
+
+                    if id.is_empty() {
+                        error!("gallery img has no ID set");
+                    }
+
                     let rect = v.get_bounding_client_rect();
                     let y = rect.y();
                     ScrollState { id, client_y: y }
@@ -143,6 +149,11 @@ impl ScrollCorrection {
                 .last_element_child()
                 .map(|v| {
                     let id = v.id();
+
+                    if id.is_empty() {
+                        error!("gallery img has no ID set");
+                    }
+
                     let rect = v.get_bounding_client_rect();
                     let y = rect.y();
                     ScrollState { id, client_y: y }

@@ -81,6 +81,7 @@ pub use email_change_update_new_confirm::email_change_update_new_confirm;
 pub use file_image_bytes_get_by_hash::file_image_bytes_get_by_hash;
 pub use file_image_remove::file_image_remove;
 pub use file_image_search_images::file_image_search;
+pub use file_image_search_pagination::file_image_search_pagination;
 pub use file_image_state_get_by_hash::file_image_state_get_by_hash;
 pub use file_image_update_state::file_image_update_state;
 pub use follow_add::follow_add;

@@ -12,14 +12,15 @@ impl Db {
     pub async fn file_image_get_by_state(
         &self,
         image_state: FileImageState,
+        limit: usize,
     ) -> Result<Vec<DbFileImage>, DbPostGetByStateErr> {
         let pool = &self.db;
 
-        let query =
-            "SELECT * FROM files_images WHERE image_state = $1 ORDER BY image_created_at ASC;";
+        let query = "SELECT * FROM files_images WHERE image_state = $1 ORDER BY image_created_at ASC LIMIT $2;";
 
         let result = sqlx::query_as(query)
             .bind(image_state.as_str())
+            .bind(limit as i64)
             .fetch_all(pool)
             .await;
 

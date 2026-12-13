@@ -1,6 +1,6 @@
 use crate::{Db, DbFileImageSearch, DbFileImageSearchBuilderErr};
 use catsquad_log::prelude::*;
-use catsquad_shared::{FileImageState, SessionTokenKind};
+use catsquad_shared::{FileImageState, Order, SessionTokenKind};
 
 impl Db {
     pub async fn image_search_images(
@@ -9,9 +9,10 @@ impl Db {
         offset: usize,
         limit: usize,
         state: Option<FileImageState>,
+        order: Order,
     ) -> Result<Vec<DbFileImageSearch>, DbFileImageSearchBuilderErr> {
         let result = self
-            .file_image_search_builder(auth_session_token, false, offset, limit, state)
+            .file_image_search_builder(auth_session_token, false, offset, limit, state, order)
             .await;
 
         match result {

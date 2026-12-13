@@ -1,7 +1,7 @@
 use anyhow::anyhow;
 use catsquad_client::{Client, Response, Sender};
 use catsquad_log::prelude::*;
-use catsquad_shared::{FileImageSearch, FileImageState, Uuid};
+use catsquad_shared::{FileImageSearchRes, FileImageState, Order};
 use leptos::prelude::*;
 use std::fmt::Debug;
 
@@ -12,7 +12,15 @@ where
     TSender::TResponse: Response + Debug,
 {
     pub err_general: RwSignal<String>,
-    pub images: RwSignal<Vec<FileImageSearch>>,
+    pub images: RwSignal<Vec<FileImageSearchRes>>,
+
+    pub page_total_rows: RwSignal<usize>,
+
+    pub param_search: RwSignal<String>,
+    pub param_state: RwSignal<Option<FileImageState>>,
+    pub param_offset: RwSignal<usize>,
+    pub param_limit: RwSignal<usize>,
+    pub param_order: RwSignal<Order>,
 
     pub check_all: RwSignal<bool>,
     pub checked_images: RwSignal<Vec<i64>>,
@@ -36,11 +44,52 @@ where
         Self {
             err_general: RwSignal::new(String::new()),
             images: RwSignal::new(Vec::new()),
+
+            page_total_rows: RwSignal::new(0),
+
+            param_search: RwSignal::new(String::new()),
+            param_state: RwSignal::new(None),
+            param_offset: RwSignal::new(0),
+            param_limit: RwSignal::new(100),
+            param_order: RwSignal::new(Order::ThreeTwoOne),
+
             check_all: RwSignal::new(false),
             checked_images: RwSignal::new(Vec::new()),
             client: StoredValue::new_local(client),
         }
     }
+
+    //
+
+    pub fn current_page(&self) -> usize {
+        self.param_offset.get() / self.param_limit.get()
+    }
+
+    pub fn max_page(&self) -> usize {
+        self.page_total_rows.get() / self.param_limit.get()
+    }
+
+    pub fn next_page(&self) {
+        let limit = self.param_limit.get_untracked();
+        self.param_offset.update(|offset| *offset += limit);
+    }
+
+    pub fn prev_page(&self) {
+        let limit = self.param_limit.get_untracked();
+        self.param_offset
+            .update(|offset| *offset = offset.saturating_sub(limit));
+    }
+
+    pub fn is_first_page(&self) -> bool {
+        self.param_offset.get() == 0
+    }
+
+    pub fn is_last_page(&self) -> bool {
+        (self.param_limit.get() + self.param_offset.get()) >= self.page_total_rows.get()
+    }
+
+    //
+
     pub fn clear_checked(&self) {
         self.checked_images.update(|v| v.clear());
     }
@@ -77,12 +126,53 @@ where
         }
     }
 
-    pub async fn get_rows(&self) {
+    pub async fn init(&self) {
+        self.get_pagination().await;
+        self.get_rows().await;
+    }
+
+    pub async fn get_pagination(&self) {
         let client = self.client.get_value();
+        let search = self.param_search.get_untracked();
+        let state = self.param_state.get_untracked();
 
         self.err_general.update(|v| v.clear());
 
-        let result = client.file_image_search().send().await.into_json().await;
+        let result = client
+            .file_image_search_pagination(search, state)
+            .send()
+            .await
+            .into_json()
+            .await;
+
+        let pagination = match result {
+            Ok(v) => v,
+            Err(err) => {
+                error!("{}", err);
+                self.err_general.set(err.to_string());
+                return;
+            }
+        };
+
+        self.page_total_rows.set(pagination.total_count);
+    }
+
+    pub async fn get_rows(&self) {
+        let client = self.client.get_value();
+        let search = self.param_search.get_untracked();
+        let state = self.param_state.get_untracked();
+        let offset = self.param_offset.get_untracked();
+        let limit = self.param_limit.get_untracked();
+        let order = self.param_order.get_untracked();
+
+        self.err_general.update(|v| v.clear());
+
+        let result = client
+            .file_image_search(search, state, offset, limit, order)
+            .send()
+            .await
+            .into_json()
+            .await;
         let images = match result {
             Ok(v) => v,
             Err(err) => {
@@ -205,6 +295,7 @@ where
     }
 }
 
+// TODO test pagination better
 #[cfg(test)]
 #[tokio::test]
 async fn test_images_search() {
@@ -248,9 +339,14 @@ async fn test_images_search() {
 
     // assert init success
     {
-        roles_state.get_rows().await;
+        roles_state.init().await;
         let imgs = roles_state.images.get_untracked();
+        let pagination_rows_count = roles_state.page_total_rows.get_untracked();
+        let pagination_current_page = roles_state.current_page();
+
         assert_eq!(imgs[0].hash, img0.hash);
+        assert_eq!(pagination_rows_count, 1);
+        assert_eq!(pagination_current_page, 0);
     }
 
     // assert check all

@@ -59,6 +59,8 @@ pub fn Gallery(
         ..Default::default()
     };
 
+    // TODO add interval that fetches periodically to prevent froze/stuck gallery results
+
     let (get_query_scroll, set_query_scroll) =
         query_signal_with_options::<i32>("scroll", nav_options.clone());
     let (get_query_gallery_count, set_query_gallery_count) =
@@ -412,6 +414,10 @@ pub fn elm_id_img_link(id: i64) -> String {
     format!("{}-link", id)
 }
 
+pub fn elm_id_img_container(id: i64) -> String {
+    format!("{}-container", id)
+}
+
 // pub fn GalleryImg<FetchBtmFn, FetchTopFn, OnClickFn>(
 #[component]
 pub fn GalleryImg(#[prop(into)] img: Signal<Img>) -> impl IntoView {
@@ -498,6 +504,7 @@ pub fn GalleryImg(#[prop(into)] img: Signal<Img>) -> impl IntoView {
 
     let elm_id_img_link = move || elm_id_img_link(post_id());
     let elm_id_thumbnail_link = move || elm_id_img_thumbnail(post_id());
+    let elm_id_container = move || elm_id_img_container(post_id());
 
     view! {
         <div
@@ -506,6 +513,7 @@ pub fn GalleryImg(#[prop(into)] img: Signal<Img>) -> impl IntoView {
            style:top=value_top
            style:width=value_width
            style:height=value_height
+           id=elm_id_container
         >
             <div class=class_container>
                 <a id=elm_id_img_link href=link_post class="opacity-0 flex-col place-content-end absolute left-0 top-0 w-full h-full group-hover:opacity-100 group-hover:bg-linear-to-t from-base01 to-base01/0 z-[11]"></a>

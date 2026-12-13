@@ -155,10 +155,19 @@ async fn test_file_image_update_state() {
         add_post_file_fn(5, &user2, &post2, 10, 1).await.unwrap();
     }
 
+    // assert limit
+    {
+        let images = db
+            .file_image_get_by_state(FileImageState::default(), 1)
+            .await
+            .unwrap();
+        assert_eq!(images.len(), 1);
+    }
+
     // assert success
     {
         let images = db
-            .file_image_get_by_state(FileImageState::default())
+            .file_image_get_by_state(FileImageState::default(), 100)
             .await
             .unwrap();
         assert_eq!(images.len(), 2);
@@ -174,7 +183,7 @@ async fn test_file_image_update_state() {
             .unwrap();
 
         let images = db
-            .file_image_get_by_state(FileImageState::default())
+            .file_image_get_by_state(FileImageState::default(), 100)
             .await
             .unwrap();
         assert_eq!(images.len(), 1);

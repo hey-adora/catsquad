@@ -10,7 +10,9 @@ pub async fn scan_images_all(
     // resolution_limit: u32,
 ) -> Result<(), anyhow::Error> {
     // let storage_path = storage_path.as_ref();
-    let images = db.file_image_get_by_state(FileImageState::Scanning).await?;
+    let images = db
+        .file_image_get_by_state(FileImageState::Scanning, 1)
+        .await?;
     for image in images {
         let Some(next_image_state) = FileImageState::Scanning.next() else {
             error!("failed to get next image state");

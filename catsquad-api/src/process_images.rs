@@ -227,7 +227,10 @@ pub async fn proccess_images_all(
     resolution_limit: u32,
 ) -> Result<(), anyhow::Error> {
     let storage_path = storage_path.as_ref();
-    let images = db.file_image_get_by_state(FileImageState::Process).await?;
+
+    let images = db
+        .file_image_get_by_state(FileImageState::Process, 100)
+        .await?;
     for image in images {
         let result = proccess_image(
             storage_path,

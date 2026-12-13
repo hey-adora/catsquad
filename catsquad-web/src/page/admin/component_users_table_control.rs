@@ -40,6 +40,7 @@ pub fn UserTableControls(spawner: Spawner, users_state: UsersState<XMLSender>) -
         };
 
         spawner.spawn(async move {
+            users_state.get_pagination().await;
             users_state.get_rows().await;
         });
     };

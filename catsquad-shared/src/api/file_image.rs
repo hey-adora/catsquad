@@ -37,6 +37,8 @@ pub enum FileImageAddErr {
 }
 
 pub const FILE_IMAGE_STATE_ERROR: [FileImageState; 1] = [FileImageState::ErrorNSFW];
+pub const FILE_IMAGE_STATE_PROCESSING: [FileImageState; 2] =
+    [FileImageState::Process, FileImageState::Scanning];
 pub const FILE_IMAGE_STATE_ACTIVE: [FileImageState; 1] = [FileImageState::Active];
 pub const FILE_IMAGE_STATE_HIDDEN: [FileImageState; 3] = [
     FileImageState::Process,
@@ -81,6 +83,12 @@ impl FileImageState {
             Self::Scanning => Some(Self::Active),
             Self::Active | Self::ErrorNSFW => None,
         }
+    }
+
+    pub fn is_processing(&self) -> bool {
+        FILE_IMAGE_STATE_PROCESSING
+            .into_iter()
+            .any(|state| state == *self)
     }
 
     pub fn is_error(&self) -> bool {

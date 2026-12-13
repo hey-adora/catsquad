@@ -58,7 +58,7 @@ pub fn App() -> impl IntoView {
         move |_handle| {
             let time = time_now_micro();
             page.time.set(time);
-            if !pfp_state.is_pfp_active() {
+            if pfp_state.is_pfp_processing() {
                 spawner_pfp.spawn(async move {
                     trace!("checking if pfp is proccesed");
                     pfp_state.update_pfp_state().await;

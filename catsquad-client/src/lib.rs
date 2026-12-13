@@ -1158,8 +1158,48 @@ where
 
     pub fn file_image_search(
         &self,
-    ) -> Builder<TSender, Vec<cs::FileImageSearch>, cs::FileImageSearchErr> {
-        self.get(cs::link_relative_file_image_search())
+        search: impl Into<String>,
+        state: Option<FileImageState>,
+        offset: usize,
+        limit: usize,
+        order: Order,
+    ) -> Builder<TSender, Vec<cs::FileImageSearchRes>, cs::FileImageSearchErr> {
+        let search = search.into();
+        let state = state.map(|state| state.as_str().to_string());
+
+        self.get(cs::link_relative_file_image_search(
+            cs::FileImageSearchParams {
+                search_query: if search.is_empty() {
+                    None
+                } else {
+                    Some(search)
+                },
+                state,
+                offset: Some(offset),
+                limit: Some(limit),
+                order: Some(order),
+            },
+        ))
+    }
+
+    pub fn file_image_search_pagination(
+        &self,
+        search: impl Into<String>,
+        state: Option<FileImageState>,
+    ) -> Builder<TSender, cs::FileImageSearchPaginationRes, cs::FileImageSearchPaginationErr> {
+        let search = search.into();
+        let state = state.map(|state| state.as_str().to_string());
+
+        self.get(cs::link_relative_file_image_search_pagination(
+            cs::FileImageSearchPaginationParams {
+                search_query: if search.is_empty() {
+                    None
+                } else {
+                    Some(search)
+                },
+                state,
+            },
+        ))
     }
 
     pub fn post_search(

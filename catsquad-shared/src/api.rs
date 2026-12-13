@@ -18,6 +18,7 @@ pub mod file_image;
 pub mod file_image_bytes_get_by_hash;
 pub mod file_image_remove;
 pub mod file_image_search;
+pub mod file_image_search_pagination;
 pub mod file_image_update_state;
 pub mod file_thumbnail_get_by_hash;
 pub mod follow_add;

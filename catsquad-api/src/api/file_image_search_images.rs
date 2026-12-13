@@ -1,3 +1,4 @@
+use anyhow::anyhow;
 use axum::{
     Json,
     extract::{Query, State},
@@ -5,12 +6,14 @@ use axum::{
     response::IntoResponse,
 };
 use catsquad_db::{DbFileImageSearch, DbFileImageSearchBuilderErr};
-use catsquad_shared::{FileImageSearch, FileImageSearchErr, FileImageState, ImageSearchParams};
+use catsquad_shared::{
+    FileImageSearchErr, FileImageSearchParams, FileImageSearchRes, FileImageState,
+};
 
 use crate::{auth::SessionTokenV2, state::AppState};
 
-fn from_file_image_search(value: DbFileImageSearch) -> FileImageSearch {
-    FileImageSearch {
+fn from_file_image_search(value: DbFileImageSearch) -> FileImageSearchRes {
+    FileImageSearchRes {
         hash: value.hash,
         state: value.state,
     }
@@ -24,7 +27,7 @@ fn from_file_image_search_err(value: DbFileImageSearchBuilderErr) -> FileImageSe
     }
 }
 
-fn from_param_state(param: Option<String>) -> Result<Option<FileImageState>, FileImageSearchErr> {
+pub fn from_param_image_state(param: Option<String>) -> Result<Option<FileImageState>, String> {
     let param = param.unwrap_or_default();
     if param.is_empty() {
         return Ok(None);
@@ -32,11 +35,11 @@ fn from_param_state(param: Option<String>) -> Result<Option<FileImageState>, Fil
 
     match FileImageState::try_from(param) {
         Ok(state) => Ok(Some(state)),
-        Err(err) => Err(FileImageSearchErr::BadRequest(err)),
+        Err(err) => Err(err),
     }
 }
 
-fn status_code(result: &Result<Vec<FileImageSearch>, FileImageSearchErr>) -> StatusCode {
+fn status_code(result: &Result<Vec<FileImageSearchRes>, FileImageSearchErr>) -> StatusCode {
     match result {
         Ok(_) => StatusCode::OK,
         Err(FileImageSearchErr::Unauthorized(_)) => StatusCode::UNAUTHORIZED,
@@ -48,21 +51,25 @@ fn status_code(result: &Result<Vec<FileImageSearch>, FileImageSearchErr>) -> Sta
 pub async fn file_image_search(
     auth_session_token: SessionTokenV2,
     State(app): State<AppState>,
-    Query(params): Query<ImageSearchParams>,
+    Query(params): Query<FileImageSearchParams>,
 ) -> impl IntoResponse {
     let state = params.state;
+    let offset = params.offset.unwrap_or_default();
+    let limit = params.limit.unwrap_or_default();
+    let order = params.order.unwrap_or_default();
 
-    let inner = async || -> Result<Vec<FileImageSearch>, FileImageSearchErr> {
-        let state = from_param_state(state)?;
+    let inner = async || -> Result<Vec<FileImageSearchRes>, FileImageSearchErr> {
+        let state =
+            from_param_image_state(state).map_err(|err| FileImageSearchErr::BadRequest(err))?;
 
         let images = app
             .db
-            .image_search_images(auth_session_token.into(), 0, 0, state)
+            .image_search_images(auth_session_token.into(), offset, limit, state, order)
             .await
             .map_err(from_file_image_search_err)?
             .into_iter()
             .map(from_file_image_search)
-            .collect::<Vec<FileImageSearch>>();
+            .collect::<Vec<FileImageSearchRes>>();
 
         Ok(images)
     };
@@ -77,15 +84,20 @@ pub async fn file_image_search(
 mod test_utils {
     use crate::{TestServer, auth::create_auth_cookie_str};
     use axum::http::header;
-    use catsquad_shared::{self as cs, Uuid, uuid_to_str};
+    use catsquad_shared::{self as cs, FileImageState, Order, Uuid, uuid_to_str};
 
     impl TestServer {
         pub async fn file_image_search(
             &self,
+            search: impl Into<String>,
+            state: Option<FileImageState>,
+            offset: usize,
+            limit: usize,
+            order: Order,
             session_token: Uuid,
-        ) -> Result<Vec<cs::FileImageSearch>, cs::FileImageSearchErr> {
+        ) -> Result<Vec<cs::FileImageSearchRes>, cs::FileImageSearchErr> {
             self.client
-                .file_image_search()
+                .file_image_search(search, state, offset, limit, order)
                 .header_add(
                     header::COOKIE,
                     create_auth_cookie_str(uuid_to_str(session_token)),
@@ -103,6 +115,7 @@ mod test_utils {
 #[tokio::test]
 async fn test_api_file_image_search() {
     use catsquad_log::init_log;
+    use catsquad_shared::Order;
 
     init_log();
 
@@ -126,8 +139,41 @@ async fn test_api_file_image_search() {
     {
         server.admin("prime").await;
 
-        let imgs = server.file_image_search(session_token1).await.unwrap();
+        let imgs = server
+            .file_image_search("", None, 0, 0, Order::ThreeTwoOne, session_token1)
+            .await
+            .unwrap();
         assert_eq!(imgs.len(), 1);
         assert_eq!(imgs[0].hash, image.hash);
+    }
+
+    // assert success - state
+    {
+        let imgs = server
+            .file_image_search(
+                "",
+                Some(FileImageState::Process),
+                0,
+                0,
+                Order::ThreeTwoOne,
+                session_token1,
+            )
+            .await
+            .unwrap();
+        assert_eq!(imgs.len(), 1);
+        assert_eq!(imgs[0].hash, image.hash);
+
+        let imgs = server
+            .file_image_search(
+                "",
+                Some(FileImageState::Active),
+                0,
+                0,
+                Order::ThreeTwoOne,
+                session_token1,
+            )
+            .await
+            .unwrap();
+        assert_eq!(imgs.len(), 0);
     }
 }

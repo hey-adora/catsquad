@@ -47,6 +47,7 @@ pub use api::file_image::*;
 pub use api::file_image_bytes_get_by_hash::*;
 pub use api::file_image_remove::*;
 pub use api::file_image_search::*;
+pub use api::file_image_search_pagination::*;
 pub use api::file_image_update_state::*;
 pub use api::file_thumbnail_get_by_hash::*;
 pub use api::follow_add::*;
