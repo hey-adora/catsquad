@@ -41,6 +41,7 @@ pub async fn file_image_search_pagination(
     Query(params): Query<FileImageSearchPaginationParams>,
 ) -> impl IntoResponse {
     let state = params.state;
+    let search = params.search_query.unwrap_or_default();
 
     let inner = async || -> Result<FileImageSearchPaginationRes, FileImageSearchPaginationErr> {
         let state = from_param_image_state(state)
@@ -48,7 +49,7 @@ pub async fn file_image_search_pagination(
 
         let total_count = app
             .db
-            .image_search_pagination(auth_session_token.into(), state)
+            .image_search_pagination(auth_session_token.into(), state, search)
             .await
             .map_err(from_file_image_search_err)?;
 

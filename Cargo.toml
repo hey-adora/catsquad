@@ -5,6 +5,8 @@ members = ["catsquad-api", "catsquad-client", "catsquad-db", "catsquad-log", "ca
 default-members = ["catsquad-api"]
 
 [workspace.dependencies]
+ort = "2.0.0-rc.13"
+ndarray = "0.17.2"
 # api
 axum = { version = "0.8.8", features = ["http1", "multipart", "form", "macros"] }
 tokio = { version = "1.46.1" }

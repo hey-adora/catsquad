@@ -10,9 +10,18 @@ impl Db {
         limit: usize,
         state: Option<FileImageState>,
         order: Order,
+        search: impl Into<String>,
     ) -> Result<Vec<DbFileImageSearch>, DbFileImageSearchBuilderErr> {
         let result = self
-            .file_image_search_builder(auth_session_token, false, offset, limit, state, order)
+            .file_image_search_builder(
+                auth_session_token,
+                false,
+                offset,
+                limit,
+                state,
+                order,
+                search,
+            )
             .await;
 
         match result {

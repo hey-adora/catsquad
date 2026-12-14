@@ -7,9 +7,18 @@ impl Db {
         &self,
         auth_session_token: SessionTokenKind,
         state: Option<FileImageState>,
+        search: impl Into<String>,
     ) -> Result<u32, DbFileImageSearchBuilderErr> {
         let result = self
-            .file_image_search_builder(auth_session_token, true, 0, 0, state, Order::ThreeTwoOne)
+            .file_image_search_builder(
+                auth_session_token,
+                true,
+                0,
+                0,
+                state,
+                Order::ThreeTwoOne,
+                search,
+            )
             .await;
 
         match result {

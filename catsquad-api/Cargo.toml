@@ -33,6 +33,9 @@ axum-test = { workspace = true , optional = true }
 catsquad-client = { workspace = true, features = ["axum_test"], optional = true }
 url = { workspace = true }
 axum-client-ip = { workspace = true }
+ort = { workspace = true }
+image = { workspace = true }
+ndarray = { workspace = true }
 # tower-http = { workspace = true }
 # tower= { workspace = true, features = ["timeout", "util"] }
 

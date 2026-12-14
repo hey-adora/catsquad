@@ -23,10 +23,12 @@ impl Db {
     pub async fn post_update_state(
         &self,
         time: u64,
-        user_username: String,
+        user_username: impl AsRef<str>,
         post_id: i64,
         new_state: PostState,
     ) -> Result<(), DbPostUpdateStateErr> {
+        let user_username = user_username.as_ref();
+
         if new_state == PostState::Draft {
             return Err(DbPostUpdateStateErr::CantSetDraft);
         }

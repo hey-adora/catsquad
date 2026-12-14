@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use crate::{FileImageState, Order, ToForm};
 use catsquad_log::prelude::*;
 
@@ -28,6 +30,8 @@ pub struct FileImageSearchParams {
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
 pub struct FileImageSearchRes {
+    pub ips: Vec<IpAddr>,
+    pub usernames: Vec<String>,
     pub hash: i64,
     pub state: FileImageState,
 }

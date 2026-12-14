@@ -18,6 +18,7 @@ pub fn ImagesTable(spawner: Spawner, images_state: ImagesState<XMLSender>) -> im
     // on:change=on_check_all_fn
     // checked=roles_state.check_all
     let input_image_state = NodeRef::new();
+    let param_search_query = NodeRef::new();
     let param_search_ord = NodeRef::new();
     let param_search_state = NodeRef::new();
     let param_search_limit = NodeRef::new();
@@ -105,6 +106,13 @@ pub fn ImagesTable(spawner: Spawner, images_state: ImagesState<XMLSender>) -> im
     };
 
     let on_search_fn = move |_| {
+        if let Some(input_query) = param_search_query
+            .get_untracked()
+            .map(|v: HtmlInputElement| v.value())
+        {
+            images_state.param_search.set(input_query);
+        };
+
         spawner.spawn(async move {
             images_state.get_pagination().await;
             images_state.get_rows().await;
@@ -151,13 +159,16 @@ pub fn ImagesTable(spawner: Spawner, images_state: ImagesState<XMLSender>) -> im
         <div class="flex flex-col gap-2 ">
             <h2 class="font-bold text-[1.1rem] text-base06">"Images * "{count}</h2>
 
+            <Errs error=images_state.err_general  />
+
             <div class="flex flex-wrap gap-2">
                 <input
                     autocomplete="off"
                     id="input_image_name"
                     name="input_image_name"
-                    placeholder="image name"
+                    placeholder="hash,username or ip"
                     class="bg-base02 rounded-md px-2 h-[2rem] "
+                    node_ref=param_search_query
                     />
 
                 <select node_ref=param_search_state on:change=param_search_state_fn class="bg-base02 rounded-md px-2 h-[2rem]" name="param_image_state" id="param_image_state">
@@ -231,6 +242,8 @@ pub fn ImagesTable(spawner: Spawner, images_state: ImagesState<XMLSender>) -> im
                                 <th>"thumbnail"</th>
                                 <th>"state"</th>
                                 <th>"hash"</th>
+                                <th>"usernames"</th>
+                                <th>"user ips"</th>
                               </tr>
                           </thead>
                           <tbody>
@@ -249,6 +262,36 @@ fn ImageRow(
     #[prop(into)] image: Signal<FileImageSearchRes>,
     images_state: ImagesState<XMLSender>,
 ) -> impl IntoView {
+    let user_ips = move || {
+        image.with(|v| {
+            let mut output = String::new();
+            let mut iter = v.ips.clone().into_iter();
+            if let Some(ip) = iter.next() {
+                output += &ip.to_string();
+            }
+            for ip in iter {
+                output += ",";
+                output += &ip.to_string(); // TODO optimize this crap, why strings everywhere
+            }
+            output
+        })
+    };
+
+    let usernames = move || {
+        image.with(|v| {
+            let mut output = String::new();
+            let mut iter = v.usernames.clone().into_iter();
+            if let Some(username) = iter.next() {
+                output += &username.to_string();
+            }
+            for username in iter {
+                output += ",";
+                output += &username.to_string(); // TODO optimize this crap, why strings everywhere
+            }
+            output
+        })
+    };
+
     let state = move || image.with(|v| v.state.as_str());
     let hash = move || image.with(|v| v.hash);
     let hash_untracked = move || image.with_untracked(|v| v.hash);
@@ -306,6 +349,8 @@ fn ImageRow(
         elm.set_checked(state);
     });
 
+    //
+
     // let title = image.
     // <input on:change=on_check_fn type="checkbox" id=id.clone() name=id />
 
@@ -317,6 +362,17 @@ fn ImageRow(
         <td ><img class="max-h-[5rem]" src=thumbnail_link/></td>
         <td>{state}</td>
         <td>{hash}</td>
+        <td>
+            <textarea class="whitespace-nowrap" rows=1 cols=20>
+                {usernames}
+            </textarea>
+        </td>
+        <td>
+            <textarea class="whitespace-nowrap" rows=1 cols=20>
+                {user_ips}
+            </textarea>
+        </td>
+
       </tr>
     }
 }

@@ -14,6 +14,8 @@ use crate::{auth::SessionTokenV2, state::AppState};
 
 fn from_file_image_search(value: DbFileImageSearch) -> FileImageSearchRes {
     FileImageSearchRes {
+        ips: value.ips,
+        usernames: value.usernames,
         hash: value.hash,
         state: value.state,
     }
@@ -57,6 +59,7 @@ pub async fn file_image_search(
     let offset = params.offset.unwrap_or_default();
     let limit = params.limit.unwrap_or_default();
     let order = params.order.unwrap_or_default();
+    let search = params.search_query.unwrap_or_default();
 
     let inner = async || -> Result<Vec<FileImageSearchRes>, FileImageSearchErr> {
         let state =
@@ -64,7 +67,14 @@ pub async fn file_image_search(
 
         let images = app
             .db
-            .image_search_images(auth_session_token.into(), offset, limit, state, order)
+            .image_search_images(
+                auth_session_token.into(),
+                offset,
+                limit,
+                state,
+                order,
+                search,
+            )
             .await
             .map_err(from_file_image_search_err)?
             .into_iter()
