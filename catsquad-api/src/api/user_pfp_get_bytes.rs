@@ -185,7 +185,7 @@ async fn test_api_user_pfp_get_bytes() {
         let result = server.user_pfp_get_bytes("prime", UUID_ZERO).await;
         assert!(matches!(result, Err(UserPfpGetBytesErr::StillProccesing)));
 
-        proccess_images_all(0, server.state.db.clone(), storage_path, 1280)
+        proccess_images_all(0, server.state.db.clone(), storage_path.clone(), 1280)
             .await
             .unwrap();
 
@@ -195,7 +195,14 @@ async fn test_api_user_pfp_get_bytes() {
 
     // assert success
     {
-        scan_images_all(0, server.state.db.clone()).await.unwrap();
+        scan_images_all(
+            0,
+            server.state.db.clone(),
+            server.ort_session.clone(),
+            storage_path,
+        )
+        .await
+        .unwrap();
 
         let result = server.user_pfp_get_bytes("prime", UUID_ZERO).await;
         assert!(matches!(result, Ok(_)));

@@ -1,7 +1,11 @@
 use anyhow::anyhow;
 use catsquad_db::Db;
 use catsquad_log::prelude::*;
-use catsquad_shared::{FileImageState, Hash, SessionTokenKind, Uuid, i64_to_str};
+use catsquad_shared::{
+    FILE_IMAGE_SCAN_HEIGHT, FILE_IMAGE_SCAN_POSTFIX_WITH_EXTENSION, FILE_IMAGE_SCAN_WIDTH,
+    FILE_IMAGE_THUMBNAIL_POSTFIX_WITH_EXTENSION, FileImageState, Hash, SessionTokenKind, Uuid,
+    i64_to_str,
+};
 use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
@@ -82,9 +86,19 @@ pub fn tmp_file_path(
 }
 
 pub fn thumbnail_file_path(storage_path: impl AsRef<Path>, name: impl AsRef<str>) -> PathBuf {
-    storage_path
-        .as_ref()
-        .join(format!("{}_thumbnail.webp", name.as_ref()))
+    storage_path.as_ref().join(format!(
+        "{}{}",
+        name.as_ref(),
+        FILE_IMAGE_THUMBNAIL_POSTFIX_WITH_EXTENSION
+    ))
+}
+
+pub fn scan_file_path(storage_path: impl AsRef<Path>, name: impl AsRef<str>) -> PathBuf {
+    storage_path.as_ref().join(format!(
+        "{}{}",
+        name.as_ref(),
+        FILE_IMAGE_SCAN_POSTFIX_WITH_EXTENSION
+    ))
 }
 
 #[test]
@@ -124,18 +138,23 @@ pub async fn proccess_image(
     storage_path: impl AsRef<Path>,
     file_hash: Hash,
     file_extension: impl AsRef<OsStr>,
-    width: u32,
-    height: u32,
-    resolution_limit: u32,
+    // width: u32,
+    // height: u32,
+    // resolution_limit: u32,
+    output_width: u32,
+    output_height: u32,
+    output_postfix: impl AsRef<str>,
 ) -> Result<ProccesedFileResult, ProccessFileErr> {
     // TODO fix performance, strings and format and Path are bad
 
     let storage_path = storage_path.as_ref();
+    let output_postfix = output_postfix.as_ref();
     let file_hash_str = i64_to_str(file_hash);
 
     // thumbnail path
     let thumbnail_path = {
-        let thumbnail_path = thumbnail_file_path(storage_path, &file_hash_str);
+        let thumbnail_path = storage_path.join(format!("{}{}", file_hash_str, output_postfix));
+        // let thumbnail_path = thumbnail_file_path(storage_path, &file_hash_str);
 
         if thumbnail_path.exists() {
             return Ok(ProccesedFileResult {
@@ -149,7 +168,7 @@ pub async fn proccess_image(
 
     // create thumbnail
     let (arg_output_path, arg_input_path) = {
-        let (new_width, new_height) = scale_resolution(width, height, resolution_limit);
+        // let (new_width, new_height) = scale_resolution(width, height, resolution_limit);
 
         let arg_input_path = storage_file_path(storage_path, file_hash_str, file_extension);
         let arg_input_path_str = arg_input_path
@@ -161,7 +180,7 @@ pub async fn proccess_image(
             .to_str()
             .ok_or_else(|| anyhow!("failed to get output_path"))?;
 
-        let arg_scale = format!("scale={new_width}:{new_height}");
+        let arg_scale = format!("scale={output_width}:{output_height}");
 
         let mut command = tokio::process::Command::new("ffmpeg");
         let command = command.args(&[
@@ -210,12 +229,28 @@ async fn test_proccess_image_() {
     let storage_file_path = storage_file_path(storage_path.clone(), "0", "svg");
 
     // expect not found
-    let result = proccess_image(storage_path.clone(), 0, "svg", 10, 10, 10).await;
+    let result = proccess_image(
+        storage_path.clone(),
+        0,
+        "svg",
+        10,
+        10,
+        FILE_IMAGE_THUMBNAIL_POSTFIX_WITH_EXTENSION,
+    )
+    .await;
     assert!(matches!(result, Err(_)));
 
     fs::copy(img_path, storage_file_path).await.unwrap();
 
-    let result = proccess_image(storage_path.clone(), 0, "svg", 10, 10, 10).await;
+    let result = proccess_image(
+        storage_path.clone(),
+        0,
+        "svg",
+        10,
+        10,
+        FILE_IMAGE_THUMBNAIL_POSTFIX_WITH_EXTENSION,
+    )
+    .await;
     trace!("{result:#?}");
     assert!(matches!(result, Ok(_)));
 }
@@ -231,41 +266,59 @@ pub async fn proccess_images_all(
     let images = db
         .file_image_get_by_state(FileImageState::Process, 100)
         .await?;
-    for image in images {
-        let result = proccess_image(
-            storage_path,
-            image.hash,
-            image.extension.as_str(),
-            image.width,
-            image.height,
-            resolution_limit,
-        )
-        .await;
 
-        // try remove from database if its missing in storage
-        if let Err(ProccessFileErr::ImageNotFound {
-            input_path,
-            output_path,
-        }) = result
-        {
-            error!(
-                "missing image \n{:?}\n{:?}\n{:#?}",
-                input_path, output_path, image
-            );
-            db.file_image_remove(SessionTokenKind::Root, time, image.hash)
+    'img_loop: for image in images {
+        let (new_width, new_height) = scale_resolution(image.width, image.height, resolution_limit);
+
+        let output_params = [
+            (
+                new_width,
+                new_height,
+                FILE_IMAGE_THUMBNAIL_POSTFIX_WITH_EXTENSION,
+            ),
+            (
+                FILE_IMAGE_SCAN_WIDTH,
+                FILE_IMAGE_SCAN_HEIGHT,
+                FILE_IMAGE_SCAN_POSTFIX_WITH_EXTENSION,
+            ),
+        ];
+
+        for (new_width, new_height, output_postfix) in output_params {
+            let result = proccess_image(
+                storage_path,
+                image.hash,
+                image.extension.as_str(),
+                new_width,
+                new_height,
+                output_postfix,
+            )
+            .await;
+
+            // try remove from database if its missing in storage
+            if let Err(ProccessFileErr::ImageNotFound {
+                input_path,
+                output_path,
+            }) = result
+            {
+                error!(
+                    "missing image \n{:?}\n{:?}\n{:#?}",
+                    input_path, output_path, image
+                );
+                db.file_image_remove(SessionTokenKind::Root, time, image.hash)
+                    .await?;
+                continue 'img_loop;
+            }
+
+            result?;
+
+            let Some(next_image_state) = FileImageState::Process.next() else {
+                error!("failed to get next image state");
+                continue 'img_loop;
+            };
+
+            db.file_image_update_state(SessionTokenKind::Root, time, image.hash, next_image_state)
                 .await?;
-            continue;
         }
-
-        result?;
-
-        let Some(next_image_state) = FileImageState::Process.next() else {
-            error!("failed to get next image state");
-            continue;
-        };
-
-        db.file_image_update_state(SessionTokenKind::Root, time, image.hash, next_image_state)
-            .await?;
     }
     Ok(())
 }
@@ -368,6 +421,7 @@ async fn test_proccess_images_all() {
 
         assert!(input1_img.storage_path.exists());
         assert!(input1_img.thumbnail_path.exists());
+        assert!(input1_img.scan_path.exists());
     }
 
     // assert remove file unexpected:
@@ -403,6 +457,8 @@ async fn test_proccess_images_all() {
 
         assert!(input2_img.storage_path.exists());
         assert!(!input2_img.thumbnail_path.exists());
+        assert!(!input2_img.scan_path.exists());
+
         assert_eq!(img2.state, FileImageState::default());
         assert_eq!(img2.used_count, 2);
 
@@ -429,6 +485,10 @@ async fn test_proccess_images_all() {
             .await
             .unwrap();
         // let post1 = server.post_get_by_id(post1.id, session_key1).await.unwrap();
+
+        assert!(!input2_img.storage_path.exists());
+        assert!(!input2_img.thumbnail_path.exists());
+        assert!(!input2_img.scan_path.exists());
 
         assert!(matches!(result, Err(DbFileImageGetByHashErr::NotFound)));
         assert_eq!(post1.images.len(), 1);

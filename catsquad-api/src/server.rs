@@ -2,7 +2,7 @@ use crate::{
     api::{self, assets::index_404},
     auth::{auth_middleware, auth_optional_middleware},
     process_images::proccess_images_all,
-    scan_images::scan_images_all,
+    scan_images::{init_scan_model, scan_images_all},
     server::promote_admin::promote_admin,
     state::AppState,
 };
@@ -15,14 +15,19 @@ use axum::{
 use axum_client_ip::ClientIpSource;
 use catsquad_log::prelude::*;
 use catsquad_shared::{self as cs, DEFAULT_GLOBAL_MAX_UPLOAD_SIZE, FILE_IMAGE_THUMBNAIL_SIZE};
-use std::{net::SocketAddr, time::Duration};
+use std::{net::SocketAddr, sync::Arc, time::Duration};
+use tokio::sync::RwLock;
 
 pub mod promote_admin;
 
 pub async fn server() {
     let state = AppState::local().await;
+    let assets_path = state.get_assets_path().await;
     let addr = state.get_bind().await;
     info!("starting server {addr}");
+
+    let ort_session = init_scan_model(assets_path).await;
+    let ort_session = Arc::new(RwLock::new(ort_session));
 
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
 
@@ -34,6 +39,7 @@ pub async fn server() {
         let app_state = state.clone();
         let db = app_state.db.clone();
         let storage_path = app_state.get_storage_path().await;
+        let ort_session = ort_session.clone();
 
         async move {
             let mut interval = tokio::time::interval(Duration::from_secs(1));
@@ -72,9 +78,16 @@ pub async fn server() {
                 }
                 info!("two");
 
+                // TODO spawn blocking
                 // scan images
                 {
-                    let result = scan_images_all(time, db.clone()).await;
+                    let result = scan_images_all(
+                        time,
+                        db.clone(),
+                        ort_session.clone(),
+                        storage_path.clone(),
+                    )
+                    .await;
                     if let Err(err) = result {
                         error!("{err}");
                     }

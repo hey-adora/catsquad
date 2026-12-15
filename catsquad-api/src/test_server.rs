@@ -1,7 +1,8 @@
 use crate::{
     auth::{auth_optional_middleware, create_auth_cookie_str},
-    process_images::storage_file_path,
+    process_images::{scan_file_path, storage_file_path},
     promote_admin,
+    scan_images::{copy_model_for_tests, init_scan_model},
     server::app,
     state::AppState,
 };
@@ -16,11 +17,12 @@ use catsquad_shared::{
     PostState, SessionTokenKind, UUID_ZERO, UserState, Uuid, i64_to_str, uuid_to_str,
 };
 use std::{
+    env,
     net::{Ipv4Addr, SocketAddr, SocketAddrV4},
     path::PathBuf,
     sync::Arc,
 };
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, RwLockWriteGuard};
 
 #[derive(Clone)]
 pub struct TestServer {
@@ -29,6 +31,7 @@ pub struct TestServer {
     pub inject_headers: Arc<RwLock<Vec<(HeaderName, String)>>>,
     pub client: Client<AxumTestSender>,
     pub state: AppState,
+    pub ort_session: Arc<RwLock<ort::session::Session>>,
 }
 
 #[derive(Clone, Debug)]
@@ -38,11 +41,17 @@ pub struct TestImg {
     pub saved_path: PathBuf,
     pub storage_path: PathBuf,
     pub thumbnail_path: PathBuf,
+    pub scan_path: PathBuf,
 }
 
 impl TestServer {
     pub async fn new(time: u64, test_db: &str) -> Self {
         let state = AppState::mem(time, test_db).await;
+
+        let assets_path = state.get_assets_path().await;
+
+        copy_model_for_tests(assets_path.as_path()).await;
+
         let router = app(state.clone())
             .await
             .route_layer(middleware::from_fn_with_state(
@@ -65,11 +74,16 @@ impl TestServer {
         let inject_headers = Arc::new(RwLock::new(Vec::new()));
 
         let client = Client::new(AxumTestSender::new(server.clone(), inject_headers.clone()));
+
+        let ort_session = init_scan_model(assets_path).await;
+        let ort_session = Arc::new(RwLock::new(ort_session));
+
         Self {
             server,
             state,
             client,
             inject_headers,
+            ort_session,
         }
     }
 
@@ -122,13 +136,15 @@ impl TestServer {
         let hash = get_file_hash_for_testing_by_path(saved_path.as_path()).await;
         let hash_str = i64_to_str(hash);
         let input_storage_path = storage_file_path(storage_path.as_path(), &hash_str, "png");
-        let input_thumbnail_path = thumbnail_file_path(storage_path.as_path(), hash_str);
+        let input_thumbnail_path = thumbnail_file_path(storage_path.as_path(), &hash_str);
+        let input_scan_path = scan_file_path(storage_path.as_path(), &hash_str);
 
         trace!("{saved_path:?}");
 
         assert!(saved_path.exists());
         assert!(!input_storage_path.exists());
         assert!(!input_thumbnail_path.exists());
+        assert!(!input_scan_path.exists());
 
         TestImg {
             size,
@@ -136,6 +152,7 @@ impl TestServer {
             saved_path,
             storage_path: input_storage_path,
             thumbnail_path: input_thumbnail_path,
+            scan_path: input_scan_path,
         }
     }
 
@@ -174,6 +191,10 @@ impl TestServer {
 
         UUID_ZERO
     }
+
+    // pub async fn ort_mut(&self) -> RwLockWriteGuard<'_, ort::session::Session> {
+    //     self.ort_session.clone().write().await
+    // }
 
     pub async fn post_state_active(&self, username: impl Into<String>, post_id: i64) {
         let username = username.into();

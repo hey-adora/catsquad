@@ -125,7 +125,14 @@ async fn test_api_post_thumbnail_bytes_by_hash() {
         .await
         .unwrap();
 
-        scan_images_all(0, server.state.db.clone()).await.unwrap();
+        scan_images_all(
+            0,
+            server.state.db.clone(),
+            server.ort_session.clone(),
+            server.state.get_storage_path().await,
+        )
+        .await
+        .unwrap();
 
         let result = server
             .post_thumbnail_bytes_get_by_hash(post1.id, file_hash, session_key1)

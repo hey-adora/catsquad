@@ -5,3 +5,5 @@
 *.ico filter=lfs diff=lfs merge=lfs -text
 *.webp filter=lfs diff=lfs merge=lfs -text
 *.woff2 filter=lfs diff=lfs merge=lfs -text
+*.onnx filter=lfs diff=lfs merge=lfs -text
+44ms filter=lfs diff=lfs merge=lfs -text

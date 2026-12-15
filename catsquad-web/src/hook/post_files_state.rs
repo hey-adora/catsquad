@@ -488,7 +488,7 @@ async fn test_post_images_state_image_add() {
         let image = upload.images.get_untracked()[0].get_untracked();
         assert_eq!(image.state, WebFileImageState::Processing);
 
-        proccess_images_all(0, server.state.db.clone(), storage_path, 1280)
+        proccess_images_all(0, server.state.db.clone(), storage_path.clone(), 1280)
             .await
             .unwrap();
 
@@ -498,7 +498,14 @@ async fn test_post_images_state_image_add() {
         let image = upload.images.get_untracked()[0].get_untracked();
         assert_eq!(image.state, WebFileImageState::Scanning);
 
-        scan_images_all(0, server.state.db.clone()).await.unwrap();
+        scan_images_all(
+            0,
+            server.state.db.clone(),
+            server.ort_session.clone(),
+            storage_path.clone(),
+        )
+        .await
+        .unwrap();
 
         upload
             .update_image_state(&server.client, &image_signal)

@@ -19,10 +19,16 @@ pub const MAX_USERNAME_LENGTH: usize = 32;
 pub const MIN_USERNAME_LENGTH: usize = 3;
 pub const MIN_PASSWORD_LENGTH: usize = 12;
 pub const MAX_PASSWORD_LENGTH: usize = 100;
+pub const FILE_IMAGE_SCAN_POSTFIX_WITH_EXTENSION: &'static str = "_scan.webp";
+pub const FILE_IMAGE_SCAN_WIDTH: u32 = 384;
+pub const FILE_IMAGE_SCAN_HEIGHT: u32 = 384;
+pub const FILE_IMAGE_THUMBNAIL_POSTFIX_WITH_EXTENSION: &'static str = "_thumbnail.webp";
 pub const FILE_IMAGE_THUMBNAIL_EXTENSION: &'static str = "webp";
 pub const FILE_IMAGE_THUMBNAIL_SIZE: u32 = 1280;
 pub const MAX_PFP_SIZE_BYTES: u32 = 1024 * 1000 * 2; // 2MB probably
 pub const ADMIN_ROLE_NAME: &'static str = "admin";
+pub const ASSET_DEFAULT_DIRECTORY: &'static str = "assets";
+pub const ASSET_NAME_NSFW_DETECTION_MODEL: &'static str = "nsfw-image-detection-384.onnx";
 pub type Hash = i64;
 
 use anyhow::anyhow;

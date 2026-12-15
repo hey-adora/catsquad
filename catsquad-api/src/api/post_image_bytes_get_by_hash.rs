@@ -15,6 +15,7 @@ use catsquad_shared::{
     FILE_IMAGE_THUMBNAIL_EXTENSION, PostImageBytesGetByHashErr, PostImageBytesGetByHashParams,
     i64_to_str,
 };
+use std::path::PathBuf;
 use tokio::fs;
 
 fn from_post_image_get_by_hash_err(value: DbPostImageGetByHashErr) -> PostImageBytesGetByHashErr {
@@ -28,10 +29,6 @@ fn from_post_image_get_by_hash_err(value: DbPostImageGetByHashErr) -> PostImageB
     }
 }
 
-fn from_io_err_original(_value: std::io::Error) -> PostImageBytesGetByHashErr {
-    PostImageBytesGetByHashErr::InternalServerErr
-}
-
 fn status_code(result: &Result<(Vec<u8>, String), PostImageBytesGetByHashErr>) -> StatusCode {
     match result {
         Ok(_) => StatusCode::OK,
@@ -41,11 +38,20 @@ fn status_code(result: &Result<(Vec<u8>, String), PostImageBytesGetByHashErr>) -
     }
 }
 
+#[derive(thiserror::Error, Debug)]
+pub enum ReadFileImageErr {
+    #[error("file not found {path:?}")]
+    NotFound { path: PathBuf },
+
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
 pub async fn read_file_image(
     app: &AppState,
     image: DbFileImage,
     thumbnail: bool,
-) -> anyhow::Result<(Vec<u8>, String)> {
+) -> Result<(Vec<u8>, String), ReadFileImageErr> {
     // TODO OPTIMIZE THIS BULLSH*T
 
     let storage_path = app.get_storage_path().await;
@@ -62,9 +68,15 @@ pub async fn read_file_image(
         (extension, path)
     };
 
-    let bytes = fs::read(&path)
-        .await
-        .inspect_err(|err| error!("{path:?} {err}"))?;
+    trace!("read_file_image {path:?}");
+
+    let bytes = fs::read(&path).await.map_err(|err| match err.kind() {
+        std::io::ErrorKind::NotFound => ReadFileImageErr::NotFound { path },
+        _ => {
+            error!("{err:?}");
+            ReadFileImageErr::Io(err)
+        }
+    })?;
 
     Ok((bytes, file_extension))
 }
@@ -83,9 +95,13 @@ pub async fn read_post_file_image(
             .await
             .map_err(from_post_image_get_by_hash_err)?;
 
-        let (bytes, file_extension) = read_file_image(&app, image, thumbnail)
-            .await
-            .map_err(|_| PostImageBytesGetByHashErr::InternalServerErr)?;
+        let (bytes, file_extension) =
+            read_file_image(&app, image, thumbnail)
+                .await
+                .map_err(|err| match err {
+                    ReadFileImageErr::NotFound { .. } => PostImageBytesGetByHashErr::FileNotFound,
+                    ReadFileImageErr::Io(_) => PostImageBytesGetByHashErr::InternalServerErr,
+                })?;
 
         Ok((bytes, file_extension))
     };
@@ -140,13 +156,11 @@ mod test_utils {
 #[tokio::test]
 async fn test_api_post_image_bytes_by_hash() {
     use crate::get_file_hash_for_testing_by_path;
-    use crate::process_images::proccess_images_all;
-    use crate::scan_images::scan_images_all;
     use catsquad_shared::PostState;
+    use catsquad_shared::UUID_ZERO;
 
     init_log();
     let server = crate::TestServer::new(0, "test_api_post_image_bytes_by_hash").await;
-    let storage_path = server.state.get_storage_path().await;
 
     let (_user1, session_key1) = server
         .user_add_full("prime", "prime@heyadora.com", "1234567890111GGd11$")
@@ -164,6 +178,7 @@ async fn test_api_post_image_bytes_by_hash() {
         let result = server
             .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
             .await;
+
         assert!(matches!(
             result,
             Err(PostImageBytesGetByHashErr::FileNotFound)
@@ -188,32 +203,19 @@ async fn test_api_post_image_bytes_by_hash() {
             .unwrap();
 
         let result = server
-            .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
+            .post_image_bytes_get_by_hash(post1.id, file_hash, UUID_ZERO)
             .await;
+
+        trace!("result {result:?}");
 
         assert!(matches!(
             result,
-            Err(PostImageBytesGetByHashErr::FileNotFound)
-        ));
-
-        proccess_images_all(0, server.state.db.clone(), storage_path.clone(), 1280)
-            .await
-            .unwrap();
-
-        let result = server
-            .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
-            .await;
-
-        assert!(matches!(
-            result,
-            Err(PostImageBytesGetByHashErr::FileNotFound)
+            Err(PostImageBytesGetByHashErr::Unauthorized(_))
         ));
     }
 
     // assert success
     {
-        scan_images_all(0, server.state.db.clone()).await.unwrap();
-
         let result = server
             .post_image_bytes_get_by_hash(post1.id, file_hash, session_key1)
             .await;

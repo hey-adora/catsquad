@@ -11,6 +11,7 @@ pub struct Assets {
     pub favicon: Vec<u8>,
     pub font_hi: Vec<u8>,
     pub font_lucky: Vec<u8>,
+    // pub nsfw_detection_modal: Vec<u8>,
 }
 
 impl Assets {
@@ -34,6 +35,7 @@ impl Assets {
             read_file("atkinson_hyperlegible_next/atkinson_hyperlegible_next_vf-variable.woff2")
                 .await;
         let font_lucky = read_file("LuckiestGuy-Regular.ttf").await;
+        // let nsfw_detection_modal = read_file("nsfw-image-detection-384.onnx").await;
 
         Self {
             wasm,
@@ -43,6 +45,7 @@ impl Assets {
             favicon,
             font_hi,
             font_lucky,
+            // nsfw_detection_modal,
         }
     }
 
@@ -55,6 +58,7 @@ impl Assets {
             favicon: b"favicon".to_vec(),
             font_hi: b"font_hi".to_vec(),
             font_lucky: b"font_lucky".to_vec(),
+            // nsfw_detection_modal: b"font_lucky".to_vec(),
         }
     }
 }

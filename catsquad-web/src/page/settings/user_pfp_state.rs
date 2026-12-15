@@ -206,7 +206,7 @@ async fn test_user_pfp_state() {
     proccess_images_all(
         0,
         server.state.db.clone(),
-        storage_path,
+        storage_path.clone(),
         FILE_IMAGE_THUMBNAIL_SIZE,
     )
     .await
@@ -220,7 +220,14 @@ async fn test_user_pfp_state() {
         FileImageState::Scanning
     );
 
-    scan_images_all(0, server.state.db.clone()).await.unwrap();
+    scan_images_all(
+        0,
+        server.state.db.clone(),
+        server.ort_session.clone(),
+        storage_path.clone(),
+    )
+    .await
+    .unwrap();
 
     pfp_state.update_pfp_state().await;
 

@@ -64,7 +64,7 @@ impl AppState {
             db: Db::create(0, "catsquad1").await,
             conf: Arc::new(AsyncRwLock::new(conf)),
             keep_check_if_admin_promoted: Arc::new(SyncRwLock::new(true)),
-            time: None, // dont set time here, it will never update, used only in tests
+            time: None, // dont set time here, this is time overide, used only in tests
             assets: Arc::new(assets),
         }
     }

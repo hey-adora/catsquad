@@ -103,7 +103,7 @@ impl Db {
             .fetch_one(&mut *tx)
             .await;
 
-        debug!("query {query}\nresults {result:?}");
+        debug!("query {query}\nresults {result:#?}");
 
         let row = match result {
             Ok(v) => v,
@@ -136,9 +136,9 @@ impl Db {
             let post_is_mine = post_user_username == user_username;
             let post_is_active = post_state.is_active();
             let user_is_active = post_user_state.is_active();
-            let image_is_ok = image.state.is_ok();
+            let image_is_active = image.state.is_active();
 
-            let show_image_bytes = (post_is_active && user_is_active && image_is_ok)
+            let show_image_bytes = (post_is_active && user_is_active && image_is_active)
                 || (post_is_mine || can_see_hidden);
 
             if !show_image_bytes {
@@ -232,7 +232,7 @@ async fn test_post_image_get_by_hash() {
         assert!(matches!(result, Err(DbPostImageGetByHashErr::NotFound)));
     }
 
-    // assert - post draft - user active
+    // assert - post draft - user active - image processing
     {
         let (result1, result2, result3, result4) = test_get_fn().await;
 
@@ -246,7 +246,26 @@ async fn test_post_image_get_by_hash() {
         .await
         .unwrap();
 
-    // assert - post active - user active
+    // assert - post active - user active - image processing
+    {
+        let (result1, result2, result3, result4) = test_get_fn().await;
+
+        assert!(success_fn(result1));
+        assert!(unauthorized_fn(result2));
+        assert!(unauthorized_fn(result3));
+        assert!(success_fn(result4));
+    }
+
+    db.file_image_update_state(
+        SessionTokenKind::Root,
+        0,
+        image.hash,
+        FileImageState::Active,
+    )
+    .await
+    .unwrap();
+
+    // assert - post active - user active - image active
     {
         let (result1, result2, result3, result4) = test_get_fn().await;
 
@@ -279,7 +298,7 @@ async fn test_post_image_get_by_hash() {
         SessionTokenKind::Root,
         0,
         image.hash,
-        FileImageState::Process,
+        FileImageState::Active,
     )
     .await
     .unwrap();
@@ -288,7 +307,7 @@ async fn test_post_image_get_by_hash() {
         .await
         .unwrap();
 
-    // assert - post hidden - user active
+    // assert - post hidden - user active - image active
     {
         let (result1, result2, result3, result4) = test_get_fn().await;
 
@@ -326,7 +345,7 @@ async fn test_post_image_get_by_hash() {
         .await
         .unwrap();
 
-    // assert - post hidden - user suspended
+    // assert - post hidden - user suspended - image active
     {
         let (result1, result2, result3, result4) = test_get_fn().await;
 
