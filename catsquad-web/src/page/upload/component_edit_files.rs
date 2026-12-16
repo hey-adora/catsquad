@@ -42,11 +42,15 @@ pub fn ImagesEdit(
     };
 
     let is_loading_fn = move || {
-        spawner.is_busy.get()
-            || images.with(|v| {
-                v.iter()
-                    .any(|v| v.with_untracked(|v| v.state != WebFileImageState::Active))
-            })
+        let spawner_is_busy = spawner.is_busy.get();
+        let some_image_is_busy = images.with(|v| {
+            v.iter()
+                .any(|v| v.with(|v| v.state != WebFileImageState::Active))
+        });
+
+        trace!("is_loading_fn {spawner_is_busy} {some_image_is_busy}");
+
+        spawner_is_busy || some_image_is_busy
     };
 
     // let on_click = move |e: MouseEvent| {

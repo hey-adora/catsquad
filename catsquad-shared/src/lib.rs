@@ -29,6 +29,7 @@ pub const MAX_PFP_SIZE_BYTES: u32 = 1024 * 1000 * 2; // 2MB probably
 pub const ADMIN_ROLE_NAME: &'static str = "admin";
 pub const ASSET_DEFAULT_DIRECTORY: &'static str = "assets";
 pub const ASSET_NAME_NSFW_DETECTION_MODEL: &'static str = "nsfw-image-detection-384.onnx";
+pub const CONFIG_FILE_NAME: &'static str = "catsquad.conf";
 pub type Hash = i64;
 
 use anyhow::anyhow;

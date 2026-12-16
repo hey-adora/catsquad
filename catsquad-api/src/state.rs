@@ -1,5 +1,6 @@
 use catsquad_db::Db;
 use catsquad_log::prelude::*;
+use catsquad_shared::CONFIG_FILE_NAME;
 use rand::distr::SampleString;
 use std::{
     path::PathBuf,
@@ -53,7 +54,7 @@ impl AppState {
     }
 
     pub async fn local() -> Self {
-        let conf = ApiConfig::new("catsquad.conf").await;
+        let conf = ApiConfig::new(CONFIG_FILE_NAME).await;
         let assets_path = std::env::var("CATSQUAD_WEB_LIB")
             .map(|v| PathBuf::from(v))
             .unwrap_or(conf.assets_path.clone());

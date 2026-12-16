@@ -1,3 +1,4 @@
+use catsquad_shared::CONFIG_FILE_NAME;
 use std::{
     io,
     path::{Path, PathBuf},
@@ -11,6 +12,8 @@ pub struct ApiConfig {
     pub bind: String,
     pub secret: String,
     pub admin_username: String,
+    pub nsfw_detection_nsfw_threshold: f32,
+    pub nsfw_detection_sfw_threshold: f32,
     pub invite_expiration_micros: u64,
     pub password_change_expiration_micros: u64,
     pub user_remove_expiration_micros: u64,
@@ -25,6 +28,8 @@ pub const FIELD_ADDRESS: &'static str = "address";
 pub const FIELD_BIND: &'static str = "bind";
 pub const FIELD_SECRET: &'static str = "secret";
 pub const FIELD_ADMIN_USERNAME: &'static str = "admin_username";
+pub const FIELD_NSFW_DETECTION_NSFW_THRESHOLD: &'static str = "nsfw_detection_nsfw_threshold";
+pub const FIELD_NSFW_DETECTION_SFW_THRESHOLD: &'static str = "nsfw_detection_sfw_threshold";
 pub const FIELD_INVITE_EXPIRATION: &'static str = "invite_expiration_micros";
 pub const FIELD_PASSWORD_CHANGE_EXPIRATION: &'static str = "password_change_expiration_micros";
 pub const FIELD_USER_REMOVE_EXPIRATION: &'static str = "user_remove_expiration_micros";
@@ -34,9 +39,44 @@ pub const FIELD_STORAGE_PATH: &'static str = "storage_path";
 pub const FIELD_ASSETS_PATH: &'static str = "assets_path";
 pub const FIELD_TMP_PATH: &'static str = "tmp_path";
 
+// serde::Serialize,
+// serde::Deserialize,
+// strum::EnumString,
+// strum::Display,
+// strum::EnumIter,
+// strum::EnumIs,
+
 impl ApiConfig {
     pub async fn new(conf_path: impl AsRef<Path>) -> Self {
         read_or_create(conf_path, || ApiConfig::default()).await
+    }
+
+    pub async fn save(&self, conf_path: impl AsRef<Path>) {
+        let config_path = conf_path.as_ref();
+        let config_values = self.clone().to_string();
+
+        let result = fs::write(config_path, &config_values).await;
+        match result {
+            Ok(_) => (),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                let path_parent = config_path.parent().and_then(|parent| {
+                    let v = parent.to_str();
+                    match v {
+                        Some(v) if !v.is_empty() => Some(parent),
+                        _ => None,
+                    }
+                });
+
+                if let Some(parent) = path_parent
+                    && !parent.exists()
+                {
+                    fs::create_dir_all(parent).await.unwrap();
+                }
+
+                fs::write(config_path, config_values).await.unwrap();
+            }
+            Err(err) => panic!("{err}"),
+        };
     }
 
     pub async fn new_with_path_override(
@@ -75,30 +115,19 @@ impl ApiConfig {
     }
 }
 
-async fn read_or_create(path: impl AsRef<Path>, or_else: impl FnOnce() -> ApiConfig) -> ApiConfig {
-    let file_path = path.as_ref();
+async fn read_or_create(
+    config_path: impl AsRef<Path>,
+    or_else: impl FnOnce() -> ApiConfig,
+) -> ApiConfig {
+    let config_path = config_path.as_ref();
 
-    let config_file = fs::read_to_string(file_path).await;
+    let config_file = fs::read_to_string(config_path).await;
     let config_file = match config_file {
         Ok(v) => ApiConfig::from(&v),
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
-            let path_parent = file_path.parent().and_then(|parent| {
-                let v = parent.to_str();
-                match v {
-                    Some(v) if !v.is_empty() => Some(parent),
-                    _ => None,
-                }
-            });
-
-            if let Some(parent) = path_parent
-                && !parent.exists()
-            {
-                fs::create_dir_all(parent).await.unwrap();
-            }
-
-            let value = or_else();
-            fs::write(file_path, value.to_string()).await.unwrap();
-            value
+            let default_config = or_else();
+            default_config.save(config_path).await;
+            default_config
         }
         Err(err) => panic!("{err}"),
     };
@@ -179,6 +208,8 @@ impl Default for ApiConfig {
             bind: "localhost:3000".to_string(),
             secret: "test".to_string(),
             admin_username: "".to_string(),
+            nsfw_detection_nsfw_threshold: 1.0,
+            nsfw_detection_sfw_threshold: 1.0,
             invite_expiration_micros: 1800000000,
             password_change_expiration_micros: 1800000000,
             user_remove_expiration_micros: 1800000000,
@@ -188,6 +219,7 @@ impl Default for ApiConfig {
             storage_path: PathBuf::from("target/storage"),
             assets_path: PathBuf::from("target/dist"),
             tmp_path: PathBuf::from("target/tmp"),
+            // config_path: CONFIG_FILE_NAME.into(),
         }
     }
 }
@@ -208,6 +240,20 @@ impl<T: AsRef<str>> From<T> for ApiConfig {
                 FIELD_BIND => conf.bind = value.to_string(),
                 FIELD_SECRET => conf.secret = value.to_string(),
                 FIELD_ADMIN_USERNAME => conf.admin_username = value.to_string(),
+                FIELD_NSFW_DETECTION_NSFW_THRESHOLD => {
+                    conf.nsfw_detection_nsfw_threshold = if let Ok(v) = value.parse::<f32>() {
+                        v
+                    } else {
+                        continue;
+                    }
+                }
+                FIELD_NSFW_DETECTION_SFW_THRESHOLD => {
+                    conf.nsfw_detection_sfw_threshold = if let Ok(v) = value.parse::<f32>() {
+                        v
+                    } else {
+                        continue;
+                    }
+                }
                 FIELD_INVITE_EXPIRATION => {
                     conf.invite_expiration_micros = if let Ok(v) = u64::from_str_radix(value, 10) {
                         v
@@ -268,6 +314,18 @@ impl From<&ApiConfig> for String {
         push(&mut output, FIELD_SECRET, &value.secret);
         output.push('\n');
         push(&mut output, FIELD_ADMIN_USERNAME, &value.admin_username);
+        output.push('\n');
+        push(
+            &mut output,
+            FIELD_NSFW_DETECTION_NSFW_THRESHOLD,
+            &format!("{:.}", value.nsfw_detection_nsfw_threshold),
+        );
+        output.push('\n');
+        push(
+            &mut output,
+            FIELD_NSFW_DETECTION_SFW_THRESHOLD,
+            &format!("{:.}", value.nsfw_detection_sfw_threshold),
+        );
         output.push('\n');
         push(
             &mut output,
@@ -339,11 +397,13 @@ fn test_api_config_from_str() {
     init_log();
 
     let input = format!(
-        "{}=http://localhost/\n{}=111\n{}=hello2\n{}=hey\n{}=1\n{}=2\n{}=3\n{}=4\n{}=hello3\n{}=tmp\n{}=tmp2\n{}=tmp3",
+        "{}=http://localhost/\n{}=111\n{}=hello2\n{}=hey\n{}=-1.5\n{}=1\n{}=1\n{}=2\n{}=3\n{}=4\n{}=hello3\n{}=tmp\n{}=tmp2\n{}=tmp3",
         FIELD_ADDRESS,
         FIELD_BIND,
         FIELD_SECRET,
         FIELD_ADMIN_USERNAME,
+        FIELD_NSFW_DETECTION_NSFW_THRESHOLD,
+        FIELD_NSFW_DETECTION_SFW_THRESHOLD,
         FIELD_INVITE_EXPIRATION,
         FIELD_PASSWORD_CHANGE_EXPIRATION,
         FIELD_USER_REMOVE_EXPIRATION,
@@ -361,6 +421,8 @@ fn test_api_config_from_str() {
     assert_eq!(settings.bind, "111");
     assert_eq!(settings.secret, "hello2");
     assert_eq!(settings.admin_username, "hey");
+    assert_eq!(settings.nsfw_detection_nsfw_threshold, -1.5);
+    assert_eq!(settings.nsfw_detection_sfw_threshold, 1.0);
     assert_eq!(settings.invite_expiration_micros, 1);
     assert_eq!(settings.password_change_expiration_micros, 2);
     assert_eq!(settings.user_remove_expiration_micros, 3);
