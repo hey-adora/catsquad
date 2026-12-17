@@ -98,7 +98,7 @@ impl Db {
             .inspect_err(|err| error!("comment_search {err}"))?;
 
         let user = self
-            .auth_optional(&mut *tx, auth_session_token, &[] as &[String])
+            .auth_optional_tx(&mut *tx, auth_session_token, &[] as &[String])
             .await
             .map_err(from_user_get_by_session_and_roles_err)?;
 

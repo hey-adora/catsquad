@@ -40,7 +40,7 @@ impl Db {
 
         // check auth
         let _user = self
-            .auth_required(
+            .auth_required_tx(
                 &mut *tx,
                 auth_session_token,
                 &[RoleValue::PermissionImageDirectAccess],

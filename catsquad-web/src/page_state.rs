@@ -199,6 +199,13 @@ where
         self.acc_perms.with(|v| contains_perms(perm, v))
     }
 
+    pub fn acc_contains_perms_untracked<TPerm>(&self, perm: &[TPerm]) -> bool
+    where
+        TPerm: TryInto<RoleValue> + Clone,
+    {
+        self.acc_perms.with_untracked(|v| contains_perms(perm, v))
+    }
+
     pub fn acc_clear(&self) {
         self.acc_username.try_update(|v| v.clear());
         self.acc_email.try_update(|v| v.clear());

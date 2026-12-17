@@ -126,7 +126,7 @@ impl Db {
 
         // check auth
         let user = self
-            .auth_optional(&mut *tx, auth_session_token, &[] as &[String])
+            .auth_optional_tx(&mut *tx, auth_session_token, &[] as &[String])
             .await
             .map_err(from_user_get_by_session_and_roles_err)?;
 

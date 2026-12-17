@@ -503,6 +503,8 @@ async fn test_post_images_state_image_add() {
             server.state.db.clone(),
             server.ort_session.clone(),
             storage_path.clone(),
+            1.0,
+            1.0,
         )
         .await
         .unwrap();

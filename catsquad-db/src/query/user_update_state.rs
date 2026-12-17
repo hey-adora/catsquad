@@ -54,7 +54,7 @@ impl Db {
             .inspect_err(|err| error!("follow_add {err}"))?;
 
         let _user = self
-            .auth_required(
+            .auth_required_tx(
                 &mut *tx,
                 auth_session_token,
                 &[ROLE_VALUE_PERMISSION_USER_UPDATE_STATE],

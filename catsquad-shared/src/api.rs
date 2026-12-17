@@ -25,6 +25,8 @@ pub mod follow_add;
 pub mod follow_remove;
 pub mod invite_add;
 pub mod invite_get_by_key;
+pub mod nsfw_detector_get_thresholds;
+pub mod nsfw_detector_update_thresholds;
 pub mod post_add;
 pub mod post_get_by_key;
 pub mod post_image_bytes_get_by_hash;

@@ -94,7 +94,7 @@ pub enum DbAuthErr {
 
 impl Db {
     /// returns valid user OR throws error
-    pub async fn auth_user<TPermissions>(
+    pub async fn auth_user_tx<TPermissions>(
         &self,
         tx: &mut PgConnection,
         session_token: SessionTokenKind,
@@ -121,7 +121,7 @@ impl Db {
     }
 
     /// returns optional user or root OR throws error
-    pub async fn auth_required<TPermissions>(
+    pub async fn auth_required_tx<TPermissions>(
         &self,
         tx: &mut PgConnection,
         session_token: SessionTokenKind,
@@ -147,9 +147,37 @@ impl Db {
         }
     }
 
+    /// returns optional user or root OR throws error
+    pub async fn auth_required<TPermissions>(
+        &self,
+        session_token: SessionTokenKind,
+        expected_permissions: &[TPermissions],
+    ) -> Result<Option<DbUserGetBySessionAndRoles>, DbUserGetBySessionAndRolesErr>
+    where
+        TPermissions: TryInto<RoleValue> + Clone + Debug,
+        TPermissions::Error: ToString,
+    {
+        let pool = &self.db;
+
+        let mut tx = pool
+            .begin()
+            .await
+            .inspect_err(|err| error!("user_search {err}"))?;
+
+        let result = self
+            .auth_required_tx(&mut *tx, session_token, expected_permissions)
+            .await;
+
+        tx.commit()
+            .await
+            .inspect_err(|err| error!("user_search {err}"))?;
+
+        result
+    }
+
     /// returns optional user or root, doesn't throws error
     // pub async fn auth_optional<'c, TDb, TConnection, TPermissions>(
-    pub async fn auth_optional<TPermissions>(
+    pub async fn auth_optional_tx<TPermissions>(
         &self,
         tx: &mut PgConnection,
         session_token: SessionTokenKind,
@@ -312,21 +340,21 @@ async fn test_user_get_by_session_and_roles() {
 
     let auth_optional = async |token: SessionTokenKind, perms: &[&str]| {
         let mut tx = db.db.begin().await.unwrap();
-        let result = db.auth_optional(&mut *tx, token, perms).await;
+        let result = db.auth_optional_tx(&mut *tx, token, perms).await;
         tx.commit().await.unwrap();
         result
     };
 
     let auth_required = async |token: SessionTokenKind, perms: &[&str]| {
         let mut tx = db.db.begin().await.unwrap();
-        let result = db.auth_required(&mut *tx, token, perms).await;
+        let result = db.auth_required_tx(&mut *tx, token, perms).await;
         tx.commit().await.unwrap();
         result
     };
 
     let auth_user = async |token: SessionTokenKind, perms: &[&str]| {
         let mut tx = db.db.begin().await.unwrap();
-        let result = db.auth_user(&mut *tx, token, perms).await;
+        let result = db.auth_user_tx(&mut *tx, token, perms).await;
         tx.commit().await.unwrap();
         result
     };

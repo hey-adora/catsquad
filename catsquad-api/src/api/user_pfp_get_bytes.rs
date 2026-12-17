@@ -200,6 +200,8 @@ async fn test_api_user_pfp_get_bytes() {
             server.state.db.clone(),
             server.ort_session.clone(),
             storage_path,
+            1.0,
+            1.0,
         )
         .await
         .unwrap();

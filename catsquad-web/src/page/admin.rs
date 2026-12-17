@@ -9,21 +9,25 @@ use catsquad_web_utils::turnary::Turnary;
 use leptos::prelude::*;
 
 mod component_images_table;
+mod component_nsfw_detector_settings;
 mod component_roles_table;
 mod component_user_table_rows;
 mod component_users_table;
 mod component_users_table_control;
 mod images_state;
+mod nsfw_detector_state;
 mod roles_state;
 mod users_state;
 
 use component_images_table::ImagesTable;
+use component_nsfw_detector_settings::NsfwDetectorSettings;
 use component_roles_table::RolesTable;
 use component_user_table_rows::UserTableRows;
 use component_users_table::UsersTable;
 use component_users_table_control::UserTableControls;
 use images_state::ImagesState;
 use leptos_router::hooks::use_location;
+use nsfw_detector_state::NsfwDetectorState;
 use roles_state::RolesState;
 use users_state::UsersState;
 
@@ -37,6 +41,7 @@ pub fn Admin() -> impl IntoView {
     let images_state = ImagesState::new(create_client());
     let users_state = UsersState::new(create_client());
     let roles_state = RolesState::new(create_client());
+    let nsfw_detection_state = NsfwDetectorState::new(create_client());
 
     let current_route = page.current_route(location);
 
@@ -122,7 +127,9 @@ pub fn Admin() -> impl IntoView {
                 </div>
 
                 <Show when=when_tab_none>
-                    "admin controls - work in progress"
+                    <div class="flex gap-2 flex-wrap place-items-start">
+                        <NsfwDetectorSettings spawner nsfw_detection_state />
+                    </div>
                 </Show>
 
                 <Show when=when_tab_images>

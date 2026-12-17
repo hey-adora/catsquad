@@ -90,6 +90,8 @@ pub async fn scan_images_all(
     db: Db,
     ort_session: Arc<RwLock<Session>>,
     storage_path: impl AsRef<Path>,
+    nsfw_score: f32,
+    sfw_score: f32,
     // resolution_limit: u32,
 ) -> Result<(), anyhow::Error> {
     // let model Path::new(&assets_path).join(file_name);
@@ -125,10 +127,10 @@ pub async fn scan_images_all(
 
         trace!("MODEL OUTPUT {output:?}");
 
-        let nsfw_score = output[[0, 0]];
-        let sfw_score = output[[1, 0]];
+        let result_nsfw_score = output[[0, 0]];
+        let result_sfw_score = output[[1, 0]];
 
-        let new_img_state = if nsfw_score > sfw_score {
+        let new_img_state = if result_nsfw_score > nsfw_score && result_sfw_score < sfw_score {
             FileImageState::ErrorNSFW
         } else {
             next_image_state

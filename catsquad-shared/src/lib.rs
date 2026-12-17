@@ -61,6 +61,8 @@ pub use api::follow_add::*;
 pub use api::follow_remove::*;
 pub use api::invite_add::*;
 pub use api::invite_get_by_key::*;
+pub use api::nsfw_detector_get_thresholds::*;
+pub use api::nsfw_detector_update_thresholds::*;
 pub use api::post_add::*;
 pub use api::post_get_by_key::*;
 pub use api::post_image_bytes_get_by_hash::*;

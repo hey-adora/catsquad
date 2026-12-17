@@ -225,6 +225,8 @@ async fn test_user_pfp_state() {
         server.state.db.clone(),
         server.ort_session.clone(),
         storage_path.clone(),
+        1.0,
+        1.0,
     )
     .await
     .unwrap();

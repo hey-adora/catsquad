@@ -130,6 +130,8 @@ async fn test_api_post_thumbnail_bytes_by_hash() {
             server.state.db.clone(),
             server.ort_session.clone(),
             server.state.get_storage_path().await,
+            1.0,
+            1.0,
         )
         .await
         .unwrap();

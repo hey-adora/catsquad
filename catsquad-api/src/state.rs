@@ -22,6 +22,7 @@ pub struct AppState {
     pub assets: Arc<Assets>,
     pub keep_check_if_admin_promoted: Arc<SyncRwLock<bool>>,
     conf: Arc<AsyncRwLock<ApiConfig>>,
+    conf_path: PathBuf,
     time: Option<Arc<SyncRwLock<u64>>>,
 }
 
@@ -32,8 +33,10 @@ impl AppState {
             .await
             .unwrap();
 
+        let conf_path: PathBuf = format!("/tmp/catsquad-dev/{tmp_name}/catsquad.conf").into();
+
         let conf = ApiConfig::new_with_path_override(
-            format!("/tmp/catsquad-dev/{tmp_name}/catsquad.conf"),
+            conf_path.as_path(),
             format!("/tmp/catsquad-dev/{tmp_name}/db"),
             format!("/tmp/catsquad-dev/{tmp_name}/storage"),
             format!("/tmp/catsquad-dev/{tmp_name}/assets"),
@@ -47,6 +50,7 @@ impl AppState {
         Self {
             db: Db::test_db(time, test_db).await,
             conf: Arc::new(AsyncRwLock::new(conf)),
+            conf_path,
             keep_check_if_admin_promoted: Arc::new(SyncRwLock::new(true)),
             time: Some(Arc::new(SyncRwLock::new(time))),
             assets: Arc::new(assets),
@@ -54,7 +58,9 @@ impl AppState {
     }
 
     pub async fn local() -> Self {
-        let conf = ApiConfig::new(CONFIG_FILE_NAME).await;
+        let conf_path: PathBuf = CONFIG_FILE_NAME.into();
+        let conf = ApiConfig::new(conf_path.as_path()).await;
+
         let assets_path = std::env::var("CATSQUAD_WEB_LIB")
             .map(|v| PathBuf::from(v))
             .unwrap_or(conf.assets_path.clone());
@@ -64,6 +70,7 @@ impl AppState {
         Self {
             db: Db::create(0, "catsquad1").await,
             conf: Arc::new(AsyncRwLock::new(conf)),
+            conf_path,
             keep_check_if_admin_promoted: Arc::new(SyncRwLock::new(true)),
             time: None, // dont set time here, this is time overide, used only in tests
             assets: Arc::new(assets),
@@ -93,6 +100,27 @@ impl AppState {
     }
 
     // TODO remove all this un-needed async nonsense
+
+    pub async fn set_nsfw_detector_threshold(&self, nsfw_score: f32, sfw_score: f32) {
+        let mut config = self.conf.write().await;
+        config.nsfw_detection_nsfw_threshold = nsfw_score;
+        config.nsfw_detection_sfw_threshold = sfw_score;
+    }
+
+    /// returns (nsfw_score, sfw_score)
+    pub async fn get_nsfw_detector_threshold(&self) -> (f32, f32) {
+        let config = self.conf.read().await;
+        (
+            config.nsfw_detection_nsfw_threshold,
+            config.nsfw_detection_sfw_threshold,
+        )
+    }
+
+    pub async fn save_config(&self) {
+        let config = self.conf.write().await;
+        let conf_path = self.conf_path.as_path();
+        config.save(conf_path).await;
+    }
 
     pub fn set_keep_checking_if_admin_promoted(&self, state: bool) {
         *self.keep_check_if_admin_promoted.write().unwrap() = state;
@@ -170,4 +198,28 @@ impl AppState {
     pub async fn get_bind(&self) -> String {
         self.conf.read().await.bind.clone()
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn test_save_config() {
+    init_log();
+    let server = crate::TestServer::new(0, "test_save_config").await;
+
+    let scores = server.state.get_nsfw_detector_threshold().await;
+    assert_eq!(scores, (1.0, 1.0));
+
+    server.state.set_nsfw_detector_threshold(1.7, -0.2).await;
+
+    let scores = server.state.get_nsfw_detector_threshold().await;
+    assert_eq!(scores, (1.7, -0.2));
+
+    server.state.save_config().await;
+
+    let config_from_file = ApiConfig::new(server.state.conf_path).await;
+    let scores = (
+        config_from_file.nsfw_detection_nsfw_threshold,
+        config_from_file.nsfw_detection_sfw_threshold,
+    );
+    assert_eq!(scores, (1.7, -0.2));
 }

@@ -1410,6 +1410,26 @@ where
         }))
     }
 
+    pub fn nsfw_detector_get_thresholds(
+        &self,
+    ) -> Builder<TSender, cs::NsfwDetectorGetThresholdsRes, cs::NsfwDetectorGetThresholdsErr> {
+        self.get(cs::LINK_API_NSFW_DETECTOR_THRESHOLDS)
+    }
+
+    pub fn nsfw_detector_update_thresholds(
+        &self,
+        nsfw_score: f32,
+        sfw_score: f32,
+    ) -> Builder<TSender, (), cs::NsfwDetectorUpdateThresholdsErr> {
+        self.patch_form(
+            cs::LINK_API_NSFW_DETECTOR_THRESHOLDS,
+            cs::NsfwDetectorUpdateThresholdsReq {
+                nsfw_score,
+                sfw_score,
+            },
+        )
+    }
+
     pub fn test_backdoor_email_sent_get_all(
         &self,
     ) -> Builder<TSender, Vec<cs::EmailSentRes>, cs::TestBackdoorEmailSentGetAllErr> {

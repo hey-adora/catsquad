@@ -61,6 +61,7 @@ pub async fn server() {
                 };
 
                 let time = app_state.get_time_micro();
+                let (nsfw_score, sfw_score) = app_state.get_nsfw_detector_threshold().await;
 
                 info!("one");
                 // proccess images
@@ -86,6 +87,8 @@ pub async fn server() {
                         db.clone(),
                         ort_session.clone(),
                         storage_path.clone(),
+                        nsfw_score,
+                        sfw_score,
                     )
                     .await;
                     if let Err(err) = result {
@@ -375,6 +378,10 @@ pub async fn app(state: AppState) -> Router {
         .route(
             catsquad_shared::LINK_API_USER_PAGINATION,
             get(api::user_pagination),
+        )
+        .route(
+            catsquad_shared::LINK_API_NSFW_DETECTOR_THRESHOLDS,
+            get(api::nsfw_detector_get_thresholds).patch(api::nsfw_detector_update_thresholds),
         );
 
     let app = Router::new()

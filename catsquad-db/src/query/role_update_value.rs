@@ -46,7 +46,7 @@ impl Db {
 
         // check auth
         let _user = self
-            .auth_required(
+            .auth_required_tx(
                 &mut *tx,
                 auth_session_token,
                 &[ROLE_VALUE_PERMISSION_ROLE_UPDATE_VALUE],

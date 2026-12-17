@@ -24,6 +24,8 @@ mod follow_add;
 mod follow_remove;
 mod invite_add;
 mod invite_get_by_id;
+mod nsfw_detector_get_thresholds;
+mod nsfw_detector_update_thresholds;
 mod post_add;
 mod post_get_by_id; // this - done
 mod post_image_bytes_get_by_hash; // this - done
@@ -88,6 +90,8 @@ pub use follow_add::follow_add;
 pub use follow_remove::follow_remove;
 pub use invite_add::invite_add;
 pub use invite_get_by_id::invite_get_by_id;
+pub use nsfw_detector_get_thresholds::nsfw_detector_get_thresholds;
+pub use nsfw_detector_update_thresholds::nsfw_detector_update_thresholds;
 pub use post_add::post_add;
 pub use post_get_by_id::post_get_by_id;
 pub use post_image_bytes_get_by_hash::post_file_bytes_get_by_hash;
