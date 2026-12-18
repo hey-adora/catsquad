@@ -213,10 +213,6 @@ pub async fn app(state: AppState) -> Router {
         )
         .route(catsquad_shared::LINK_API_POST_ADD, post(api::post_add))
         .route(
-            catsquad_shared::LINK_API_POST_REMOVE,
-            delete(api::post_remove),
-        )
-        .route(
             catsquad_shared::LINK_API_POST_LIKE_ADD,
             post(api::post_like_add),
         )
@@ -326,6 +322,10 @@ pub async fn app(state: AppState) -> Router {
         ));
 
     let router_advanced_auth = Router::new()
+        .route(
+            catsquad_shared::LINK_API_POST_REMOVE,
+            delete(api::post_remove),
+        )
         .route(cs::LINK_API_POST_GET_BY_ID, get(api::post_get_by_id))
         .route(
             cs::LINK_API_ROLE,

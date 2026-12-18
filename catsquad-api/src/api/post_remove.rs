@@ -1,4 +1,4 @@
-use crate::{api::user_update_pfp::remove_images, state::AppState};
+use crate::{api::user_update_pfp::remove_images, auth::SessionTokenV2, state::AppState};
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -11,7 +11,7 @@ use catsquad_shared::{PostRemoveErr, PostRemoveParams};
 fn from_db_post_remove_err(value: DbPostRemoveErr) -> PostRemoveErr {
     match value {
         DbPostRemoveErr::NotFound(_) => PostRemoveErr::PostNotFound,
-        DbPostRemoveErr::Unauthorized => PostRemoveErr::Unauthorized("unauthorized".to_string()),
+        DbPostRemoveErr::Unauthorized(err) => PostRemoveErr::Unauthorized(err),
         DbPostRemoveErr::Db(_) => PostRemoveErr::InternalServer,
         DbPostRemoveErr::Image(_) => PostRemoveErr::InternalServer,
         DbPostRemoveErr::InternalServerError => PostRemoveErr::InternalServer,
@@ -28,12 +28,11 @@ fn status_code(result: &Result<(), PostRemoveErr>) -> StatusCode {
 }
 
 pub async fn post_remove(
-    db_user: Extension<DbUserGet>,
+    auth_session_token: SessionTokenV2,
     State(app): State<AppState>,
     Path(req): Path<PostRemoveParams>,
 ) -> impl IntoResponse {
     let inner = async || -> Result<(), PostRemoveErr> {
-        let user_username = db_user.username.clone();
         let post_id = req.post_id;
         let time = app.get_time_micro();
         let storage_path = app.get_storage_path().await;
@@ -43,7 +42,12 @@ pub async fn post_remove(
         };
 
         app.db
-            .post_remove(time, callback_remove_image, user_username, post_id)
+            .post_remove(
+                auth_session_token.into(),
+                time,
+                callback_remove_image,
+                post_id,
+            )
             .await
             .map_err(from_db_post_remove_err)?;
 
@@ -88,6 +92,7 @@ mod test_utils {
 async fn test_api_post_remove() {
     use catsquad_log::prelude::*;
     use catsquad_shared::SessionTokenKind;
+    use catsquad_shared::UUID_ZERO;
     use catsquad_shared::{PostGetByKeyErr, PostState};
 
     init_log();
@@ -161,6 +166,9 @@ async fn test_api_post_remove() {
 
     // assert errors
     {
+        let result = server.post_remove(post1.id, UUID_ZERO).await;
+        assert!(matches!(result, Err(PostRemoveErr::Unauthorized(_))));
+
         let result = server.post_remove(post1.id, session_key2).await;
         assert!(matches!(result, Err(PostRemoveErr::Unauthorized(_))));
 

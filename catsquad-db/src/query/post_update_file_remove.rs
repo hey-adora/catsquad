@@ -1,13 +1,17 @@
-use crate::{Db, XTimestamp, query::file_image_remove_tx::DbFileImageRemoveTxErr};
+use crate::{
+    Db, DbUserGetBySessionAndRolesErr, DbUserGetBySessionAndRolesSimpleErr, XTimestamp, auth_id,
+    auth_perms, query::file_image_remove_tx::DbFileImageRemoveTxErr,
+};
 use catsquad_log::prelude::*;
+use catsquad_shared::{RoleValue, SessionTokenKind, contains_perms_or_is_root};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbPostUpdateImageRemoveErr {
     #[error("post not found")]
     PostNotFound,
 
-    #[error("unauthorized")]
-    Unauthorized,
+    #[error("unauthorized {0}")]
+    Unauthorized(String),
 
     #[error("file already exists")]
     FileNotFound,
@@ -22,26 +26,55 @@ pub enum DbPostUpdateImageRemoveErr {
     ImageRemove(#[from] DbFileImageRemoveTxErr),
 }
 
+fn from_user_get_by_session_and_roles_err(
+    value: DbUserGetBySessionAndRolesErr,
+) -> DbPostUpdateImageRemoveErr {
+    match DbUserGetBySessionAndRolesSimpleErr::from(value) {
+        DbUserGetBySessionAndRolesSimpleErr::Unauthorized(err) => {
+            DbPostUpdateImageRemoveErr::Unauthorized(err)
+        }
+        DbUserGetBySessionAndRolesSimpleErr::Db(err) => DbPostUpdateImageRemoveErr::Db(err),
+    }
+}
+
 impl Db {
     pub async fn post_update_file_remove(
         &self,
+        auth_session_token: SessionTokenKind,
         time: u64,
         callback_remove_image: impl AsyncFnOnce(i64, &str),
-        user_username: impl Into<String>,
         post_id: i64,
         file_hash: i64,
     ) -> Result<u32, DbPostUpdateImageRemoveErr> {
-        let user_username = user_username.into();
         let mut tx = self
             .db
             .begin()
             .await
             .inspect_err(|err| error!("post_update_file_remove {err}"))?;
 
+        // check auth
+        let (user_id, can_remove_any_post_image) = {
+            let user = self
+                .auth_required_tx(&mut *tx, auth_session_token, &[] as &[RoleValue])
+                .await
+                .map_err(from_user_get_by_session_and_roles_err)?;
+            let user_permissions = auth_perms(&user);
+            let user_id = auth_id(&user);
+            // let user_username = auth_username(&user);
+
+            let can_remove_any_post_image = contains_perms_or_is_root(
+                auth_session_token,
+                &[RoleValue::PermissionPostImageRemoveAny],
+                &user_permissions,
+            );
+
+            (user_id, can_remove_any_post_image)
+        };
+
         // get post
-        let (post_img_pos, post_images_hashes, post_size_bytes) = {
+        let (post_img_pos, post_images_hashes, post_size_bytes, post_user_id) = {
             let query = "SELECT
-                                user_username as post_user_username,
+                                user_id,
                                 post_images_hashes,
                                 post_size_bytes
                                FROM posts
@@ -65,18 +98,29 @@ impl Db {
                     return Err(DbPostUpdateImageRemoveErr::Db(err));
                 }
             };
-            let (post_user_username, post_images_hashes, post_size_bytes): (String, Vec<i64>, i64) =
-                result;
+            let (post_user_id, post_images_hashes, post_size_bytes): (i64, Vec<i64>, i64) = result;
 
-            if post_user_username != user_username {
-                return Err(DbPostUpdateImageRemoveErr::Unauthorized);
+            // check auth
+            {
+                let is_my_post = post_user_id == user_id;
+                let can_remove_post_image = is_my_post || can_remove_any_post_image;
+                if !can_remove_post_image {
+                    return Err(DbPostUpdateImageRemoveErr::Unauthorized(format!(
+                        "is_my_post {is_my_post}, can_remove_any_post_image {can_remove_post_image}"
+                    )));
+                }
             }
 
             let Some(post_img_pos) = post_images_hashes.iter().position(|v| *v == file_hash) else {
                 return Err(DbPostUpdateImageRemoveErr::FileNotFound);
             };
 
-            (post_img_pos, post_images_hashes, post_size_bytes as u32)
+            (
+                post_img_pos,
+                post_images_hashes,
+                post_size_bytes as u32,
+                post_user_id,
+            )
         };
 
         // remove image
@@ -127,12 +171,12 @@ impl Db {
             let query = "UPDATE users SET
                             user_used_storage_bytes = user_used_storage_bytes - $1,
                             user_modified_at = $2
-                            WHERE user_username = $3";
+                            WHERE user_id = $3";
 
             let result = sqlx::query(query)
                 .bind(img_size_bytes as i64)
                 .bind(XTimestamp(time as i64))
-                .bind(&user_username)
+                .bind(&post_user_id)
                 .execute(&mut *tx)
                 .await;
 
@@ -263,7 +307,7 @@ async fn test_post_update_file_remove() {
     // assert errors
     {
         let result = db
-            .post_update_file_remove(0, callback_remove_file, user.username.clone(), 0, 0)
+            .post_update_file_remove(SessionTokenKind::Root, 0, callback_remove_file, 0, 0)
             .await;
         assert!(matches!(
             result,
@@ -271,19 +315,30 @@ async fn test_post_update_file_remove() {
         ));
 
         let result = db
-            .post_update_file_remove(0, callback_remove_file, user2.username.clone(), post1.id, 0)
-            .await;
-        assert!(matches!(
-            result,
-            Err(DbPostUpdateImageRemoveErr::Unauthorized)
-        ));
-
-        let result = db
-            .post_update_file_remove(0, callback_remove_file, user.username.clone(), post1.id, 0)
+            .post_update_file_remove(SessionTokenKind::Root, 0, callback_remove_file, post1.id, 0)
             .await;
         assert!(matches!(
             result,
             Err(DbPostUpdateImageRemoveErr::FileNotFound)
+        ));
+    }
+
+    // assert auth
+    {
+        let result = db
+            .post_update_file_remove(SessionTokenKind::None, 0, callback_remove_file, post1.id, 0)
+            .await;
+        assert!(matches!(
+            result,
+            Err(DbPostUpdateImageRemoveErr::Unauthorized(_))
+        ));
+
+        let result = db
+            .post_update_file_remove(user2_token, 0, callback_remove_file, post1.id, 0)
+            .await;
+        assert!(matches!(
+            result,
+            Err(DbPostUpdateImageRemoveErr::Unauthorized(_))
         ));
     }
 
@@ -292,7 +347,13 @@ async fn test_post_update_file_remove() {
         use crate::DbFileImageGetByHashErr;
 
         let post1_file = db
-            .post_update_file_remove(0, callback_remove_file, user.username.clone(), post1.id, 11)
+            .post_update_file_remove(
+                SessionTokenKind::Root,
+                0,
+                callback_remove_file,
+                post1.id,
+                11,
+            )
             .await
             .unwrap();
 
@@ -321,7 +382,13 @@ async fn test_post_update_file_remove() {
         use crate::DbFileImageGetByHashErr;
 
         let post1_file = db
-            .post_update_file_remove(0, callback_remove_file, user.username.clone(), post1.id, 12)
+            .post_update_file_remove(
+                SessionTokenKind::Root,
+                0,
+                callback_remove_file,
+                post1.id,
+                12,
+            )
             .await
             .unwrap();
 
@@ -342,5 +409,34 @@ async fn test_post_update_file_remove() {
         assert_eq!(user1.used_storage_bytes, 15);
         assert!(matches!(img1, Err(DbFileImageGetByHashErr::NotFound)));
         assert_eq!(img2.used_count, 1);
+    }
+
+    // assert auth again
+    {
+        let result = db
+            .post_update_file_remove(user2_token, 0, callback_remove_file, post2.id, 0)
+            .await;
+        assert!(matches!(
+            result,
+            Err(DbPostUpdateImageRemoveErr::Unauthorized(_))
+        ));
+    }
+
+    // assert - perm delete any post image
+    {
+        db.role_update_value(
+            SessionTokenKind::Root,
+            0,
+            user2.roles[0],
+            vec![RoleValue::PermissionPostImageRemoveAny],
+        )
+        .await
+        .unwrap();
+
+        let result = db
+            .post_update_file_remove(user2_token, 0, callback_remove_file, post2.id, 12)
+            .await;
+        trace!("wtf {result:#?}");
+        assert!(matches!(result, Ok(_)));
     }
 }

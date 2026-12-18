@@ -304,6 +304,22 @@ pub async fn user_add_for_testing(
     user
 }
 
+/// prime0 prime0@heyadora.com pss0 100 100 prime0_role
+#[cfg(test)]
+pub async fn user_add_i(db: &Db, time: u64, i: usize) -> (DbUser, SessionTokenKind) {
+    user_add_with_roles(
+        &db,
+        0,
+        10,
+        10,
+        format!("prime{i}"),
+        format!("pss{i}"),
+        format!("prime{i}@heyaodra.com"),
+        vec![] as Vec<catsquad_shared::RoleValue>,
+    )
+    .await
+}
+
 #[cfg(test)]
 pub async fn user_add_with_roles<TValue>(
     db: &Db,

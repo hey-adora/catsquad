@@ -73,6 +73,8 @@ pub fn PostControls(
     let not_my_post = move || !is_my_post();
     let when_can_see_controls =
         move || is_my_post() || page.acc_contains_perm(RoleValue::PermissionSeePostControls);
+    let when_can_see_delete =
+        move || is_my_post() || page.acc_contains_perm(RoleValue::PermissionPostRemoveAny);
     let is_loading = move || spawner.is_busy.get();
 
     let control_title = move || {
@@ -88,52 +90,56 @@ pub fn PostControls(
         <Show when=when_can_see_controls>
             <div class="col-span-2 flex flex-col flex-wrap gap-2 ">
                 <p class="text-base0A mx-4 ">{control_title}</p>
-                <div class="flex flex-wrap gap-2 rounded-md border-2 border-base0A mx-2 px-2 md:px-6 py-2 ">
-                    <Show when=is_my_post>
-                        <p class=class_state>{state}</p>
-                    </Show>
-                    <Show when=not_my_post>
-                        <p class=class_state>"Post "{state}</p>
-                        <p class=class_user_state>"User "{user_state}</p>
-                    </Show>
-
-                    <Show when=is_my_post>
-
-                        <Show when=when_hidden>
-                            <BtnPrimary
-                                modal_enable=true
-                                modal_title="publish post"
-                                modal_text="are you sure you want to publish the post?"
-                                is_loading
-                                on_click=on_state_change
-                                class="sm:ml-auto"
-                            >
-                                "Publish"
-                            </BtnPrimary>
+                <div class="flex flex-wrap gap-4 justify-between rounded-md border-2 border-base0A mx-2 px-2 md:px-6 py-2 ">
+                    <div class="flex flex-wrap gap-2">
+                        <Show when=is_my_post>
+                            <p class=class_state>{state}</p>
                         </Show>
-                        <Show when=when_active>
-                            <BtnSecondary
-                                modal_enable=true
-                                modal_title="hide post"
-                                modal_text="are you sure you want to hide the post?"
-                                is_loading
-                                on_click=on_state_change
-                                class="sm:ml-auto"
-                            >
-                                "Hide"
-                            </BtnSecondary>
+                        <Show when=not_my_post>
+                            <p class=class_state>"Post "{state}</p>
+                            <p class=class_user_state>"User "{user_state}</p>
                         </Show>
-                        <BtnDelete
-                            modal_enable=true
-                            modal_title="delete post"
-                            modal_text="are you sure you want to delete the post?"
-                            on_click=delete_post
-                        >
-                            "Delete"
-                        </BtnDelete>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <Show when=is_my_post>
+                            <Show when=when_hidden>
+                                <BtnPrimary
+                                    modal_enable=true
+                                    modal_title="publish post"
+                                    modal_text="are you sure you want to publish the post?"
+                                    is_loading
+                                    on_click=on_state_change
+                                    class="sm:ml-auto"
+                                >
+                                    "Publish"
+                                </BtnPrimary>
+                            </Show>
+                            <Show when=when_active>
+                                <BtnSecondary
+                                    modal_enable=true
+                                    modal_title="hide post"
+                                    modal_text="are you sure you want to hide the post?"
+                                    is_loading
+                                    on_click=on_state_change
+                                    class="sm:ml-auto"
+                                >
+                                    "Hide"
+                                </BtnSecondary>
+                            </Show>
 
-                    </Show>
+                        </Show>
 
+                        <Show when=when_can_see_delete>
+                            <BtnDelete
+                                modal_enable=true
+                                modal_title="delete post"
+                                modal_text="are you sure you want to delete the post?"
+                                on_click=delete_post
+                            >
+                                "Delete"
+                            </BtnDelete>
+                        </Show>
+                    </div>
                 </div>
             </div>
         </Show>

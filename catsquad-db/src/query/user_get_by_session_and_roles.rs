@@ -76,6 +76,10 @@ pub fn auth_perms(value: &Option<DbUserGetBySessionAndRoles>) -> Vec<String> {
         .unwrap_or_default()
 }
 
+pub fn auth_id(value: &Option<DbUserGetBySessionAndRoles>) -> i64 {
+    value.as_ref().map(|v| v.id).unwrap_or_default()
+}
+
 pub fn auth_username(value: &Option<DbUserGetBySessionAndRoles>) -> String {
     value
         .as_ref()

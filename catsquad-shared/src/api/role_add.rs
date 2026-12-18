@@ -26,11 +26,14 @@ pub const ROLE_VALUE_PERMISSION_IMAGE_DIRECT_ACCESS: &'static str =
 pub const ROLE_VALUE_PERMISSION_IMAGE_UPDATE_STATE: &'static str = "permission_image_update_state";
 pub const ROLE_VALUE_PERMISSION_IMAGE_REMOVE: &'static str = "permission_image_remove";
 pub const ROLE_VALUE_PERMISSION_NSFW_DETECTOR_UPDATE_THRESHOLDS: &'static str =
-    "nsfw_detector_update_thresholds";
+    "permission_nsfw_detector_update_thresholds";
 pub const ROLE_VALUE_PERMISSION_NSFW_DETECTOR_GET_THRESHOLDS: &'static str =
-    "nsfw_detector_get_thresholds";
+    "permission_nsfw_detector_get_thresholds";
+pub const ROLE_VALUE_PERMISSION_POST_REMOVE_ANY: &'static str = "permission_post_remove_any";
+pub const ROLE_VALUE_PERMISSION_POST_IMAGE_REMOVE_ANY: &'static str =
+    "permission_post_image_remove_any";
 
-pub const ROLES_ALL: [RoleValue; 16] = [
+pub const ROLES_ALL: [RoleValue; 18] = [
     RoleValue::PermissionRoleAdd,
     RoleValue::PermissionRoleRemove,
     RoleValue::PermissionRoleOrd,
@@ -47,6 +50,8 @@ pub const ROLES_ALL: [RoleValue; 16] = [
     RoleValue::PermissionImageRemove,
     RoleValue::PermissionNsfwDetectorUpdateThresholds,
     RoleValue::PermissionNsfwDetectorGetThresholds,
+    RoleValue::PermissionPostRemoveAny,
+    RoleValue::PermissionPostImageRemoveAny,
 ];
 
 pub fn link_relative_role_add(role_name: impl Display) -> String {
@@ -77,9 +82,11 @@ pub enum RoleValue {
     PermissionImageSearch,
     PermissionImageDirectAccess,
     PermissionImageUpdateState,
-    PermissionImageRemove,
+    PermissionImageRemove, // TODO rename to ImageRemoveAny
     PermissionNsfwDetectorUpdateThresholds,
     PermissionNsfwDetectorGetThresholds,
+    PermissionPostRemoveAny,
+    PermissionPostImageRemoveAny,
 }
 
 impl RoleValue {
@@ -105,6 +112,8 @@ impl RoleValue {
             Self::PermissionNsfwDetectorGetThresholds => {
                 ROLE_VALUE_PERMISSION_NSFW_DETECTOR_GET_THRESHOLDS
             }
+            Self::PermissionPostRemoveAny => ROLE_VALUE_PERMISSION_POST_REMOVE_ANY,
+            Self::PermissionPostImageRemoveAny => ROLE_VALUE_PERMISSION_POST_IMAGE_REMOVE_ANY,
         }
     }
 }
@@ -134,6 +143,8 @@ impl TryFrom<&str> for RoleValue {
             ROLE_VALUE_PERMISSION_NSFW_DETECTOR_GET_THRESHOLDS => {
                 Self::PermissionNsfwDetectorGetThresholds
             }
+            ROLE_VALUE_PERMISSION_POST_REMOVE_ANY => Self::PermissionPostRemoveAny,
+            ROLE_VALUE_PERMISSION_POST_IMAGE_REMOVE_ANY => Self::PermissionPostImageRemoveAny,
             _ => return Err(anyhow!("invalid value \"{value}\"")),
         };
 
